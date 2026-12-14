@@ -11,6 +11,14 @@ from truetok import PROTOCOL_VERSION, __version__
 from truetok.client import OpenAIClient
 from truetok.receipt import build_receipt, save_receipt, verify_receipt
 from truetok.render import compare_receipts_markdown, render_leaderboard_html, render_leaderboard_markdown
+from truetok.suites import (
+    run_suite_agentic,
+    run_suite_bfcl,
+    run_suite_humanevalplus,
+    run_suite_multithread,
+    run_suite_reasoning,
+    run_suite_ruler,
+)
 from truetok.telemetry import TelemetryMonitor, probe_hardware
 from truetok.tracks.track0_gate import run_track0_parity, run_track0_quality
 from truetok.tracks.track1_solo import run_track1_solo
@@ -127,6 +135,112 @@ def _cmd_run(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_eval(args: argparse.Namespace) -> int:
+    extra_body: Dict[str, Any] = json.loads(args.extra_body) if args.extra_body else {}
+    client = OpenAIClient(
+        base_url=args.url,
+        model=args.model,
+        api_key=args.api_key,
+        timeout_s=args.timeout,
+        extra_body=extra_body,
+    )
+    nospec_client: Optional[OpenAIClient] = None
+    if args.nospec_url:
+        nospec_client = OpenAIClient(
+            base_url=args.nospec_url,
+            model=args.nospec_model or args.model,
+            api_key=args.api_key,
+            timeout_s=args.timeout,
+            extra_body=extra_body,
+        )
+
+    want = {s.strip().lower() for s in args.suites.split(",") if s.strip()}
+    if "all" in want:
+        want = {"agentic", "humanevalplus", "bfcl", "ruler", "reasoning", "multithread"}
+        if nospec_client is not None:
+            want.add("parity")
+
+    hw = probe_hardware()
+    mon = TelemetryMonitor(interval_s=0.1)
+    mon.start()
+    tracks: Dict[str, Any] = {}
+    try:
+        if "parity" in want and nospec_client is not None:
+            print("[truetok] Suite 0: Speculative Parity (0-DIFF check)...", flush=True)
+            tracks["track0_parity"] = run_track0_parity(client, nospec_client, seed=args.seed)
+        if "agentic" in want:
+            print(f"[truetok] Suite 1: Agentic Coding + Tools (tier={args.tier}, Thinking ON)...", flush=True)
+            tracks["agentic_swe"] = run_suite_agentic(
+                client, tier=args.tier, limit=args.agentic_limit,
+                max_turns=args.max_turns, max_tokens_per_turn=args.max_tokens,
+                temperature=args.temperature, top_p=args.top_p, seed=args.seed,
+            )
+        if "humanevalplus" in want:
+            print(f"[truetok] Suite 2: EvalPlus HumanEval+ (tier={args.tier}, Thinking ON)...", flush=True)
+            tracks["humanevalplus"] = run_suite_humanevalplus(
+                client, tier=args.tier, limit=args.humaneval_limit,
+                max_tokens=args.max_tokens, temperature=args.temperature, top_p=args.top_p, seed=args.seed,
+            )
+        if "bfcl" in want:
+            print(f"[truetok] Suite 3: BFCL v3 Tool Calling (tier={args.tier})...", flush=True)
+            tracks["bfcl_v3"] = run_suite_bfcl(
+                client, tier=args.tier, limit=args.bfcl_limit,
+                max_tokens=min(args.max_tokens, 1536), temperature=args.temperature, top_p=args.top_p, seed=args.seed,
+            )
+        if "ruler" in want:
+            ctxs = _parse_int_list(args.contexts)
+            print(f"[truetok] Suite 4: NVIDIA RULER Long Context + Warm Next-Turn ({ctxs})...", flush=True)
+            tracks["ruler"] = run_suite_ruler(
+                client, contexts=ctxs, tier=args.tier, max_tokens=512,
+                measure_warm_turn=(not args.no_warm_turn), seed=args.seed,
+            )
+        if "reasoning" in want:
+            print(f"[truetok] Suite 5: MATH-500 + GPQA Diamond (tier={args.tier}, Thinking ON)...", flush=True)
+            tracks["reasoning"] = run_suite_reasoning(
+                client, tier=args.tier, math_limit=args.math_limit, gpqa_limit=args.gpqa_limit,
+                max_tokens=args.max_tokens, temperature=args.temperature, top_p=args.top_p, seed=args.seed,
+            )
+        if "multithread" in want:
+            concs = _parse_int_list(args.concurrencies)
+            print(f"[truetok] Suite 6: Multi-Thread Concurrent Serving ({concs})...", flush=True)
+            tracks["multithread"] = run_suite_multithread(
+                client, concurrencies=concs, max_tokens=256, seed=args.seed,
+            )
+    finally:
+        telemetry = mon.stop()
+
+    receipt = build_receipt(
+        hardware=hw,
+        engine={
+            "name": args.engine,
+            "version": args.engine_version,
+            "repo": args.engine_repo,
+            "launch_cmd": args.launch_cmd,
+            "drafter": args.drafter,
+        },
+        model={
+            "name": args.model,
+            "quant": args.quant,
+            "kv_dtype": args.kv_dtype,
+            "checkpoint_class": args.checkpoint_class,
+        },
+        profile=args.profile,
+        tracks=tracks,
+        telemetry=telemetry,
+    )
+    out_path = Path(args.out)
+    save_receipt(receipt, out_path)
+    conf = receipt["conformance"]
+    print(
+        f"[truetok] Saved sealed eval receipt -> {out_path} "
+        f"(sha256={receipt['receipt_sha256'][:12]}, conforming={conf['conforming']}, badges={conf['badges']})",
+        flush=True,
+    )
+    for w in conf["warnings"]:
+        print(f"  WARN: {w}", flush=True)
+    return 0
+
+
 def _cmd_compare(args: argparse.Namespace) -> int:
     a = json.loads(Path(args.baseline).read_text(encoding="utf-8"))
     b = json.loads(Path(args.candidate).read_text(encoding="utf-8"))
@@ -223,6 +337,41 @@ def build_parser() -> argparse.ArgumentParser:
     r.add_argument("--extra-body", default="", help="Optional JSON object merged into chat completion requests")
     r.add_argument("--out", default="receipt.json", help="Output path for sealed receipt.json")
     r.set_defaults(func=_cmd_run)
+
+    e = sub.add_parser("eval", help="Run official frontier benchmarks (Quality x Speed x Multi-Thread) with sandboxed tools & thinking ON")
+    e.add_argument("--url", required=True)
+    e.add_argument("--model", required=True)
+    e.add_argument("--api-key", default="")
+    e.add_argument("--engine", default="unknown")
+    e.add_argument("--engine-version", default="unknown")
+    e.add_argument("--engine-repo", default="")
+    e.add_argument("--launch-cmd", default="")
+    e.add_argument("--drafter", default="none")
+    e.add_argument("--quant", default="unknown")
+    e.add_argument("--kv-dtype", default="unknown")
+    e.add_argument("--checkpoint-class", choices=("base", "finetune"), default="base")
+    e.add_argument("--profile", choices=("default", "custom"), default="default")
+    e.add_argument("--tier", choices=("core", "full"), default="core", help="core (~25 min / ~150 tasks) or full (finalist release)")
+    e.add_argument("--suites", default="all", help="all | agentic,humanevalplus,bfcl,ruler,reasoning,multithread,parity")
+    e.add_argument("--nospec-url", default="")
+    e.add_argument("--nospec-model", default="")
+    e.add_argument("--contexts", default="32768,131072", help="Long-context depths for RULER")
+    e.add_argument("--no-warm-turn", action="store_true")
+    e.add_argument("--concurrencies", default="1,4,8", help="Multi-thread concurrency levels")
+    e.add_argument("--max-turns", type=int, default=8)
+    e.add_argument("--max-tokens", type=int, default=2048)
+    e.add_argument("--temperature", type=float, default=0.0)
+    e.add_argument("--top-p", type=float, default=1.0)
+    e.add_argument("--seed", type=int, default=42)
+    e.add_argument("--agentic-limit", type=int, default=0)
+    e.add_argument("--humaneval-limit", type=int, default=0)
+    e.add_argument("--bfcl-limit", type=int, default=0)
+    e.add_argument("--math-limit", type=int, default=0)
+    e.add_argument("--gpqa-limit", type=int, default=0)
+    e.add_argument("--timeout", type=float, default=300.0)
+    e.add_argument("--extra-body", default="")
+    e.add_argument("--out", default="receipt_eval.json")
+    e.set_defaults(func=_cmd_eval)
 
     c = sub.add_parser("compare", help="Diff two receipts side-by-side with kernel noise-filter attribution")
     c.add_argument("baseline", help="Baseline receipt.json (A)")

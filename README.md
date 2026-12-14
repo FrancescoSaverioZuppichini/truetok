@@ -31,22 +31,31 @@ cd truetok
 pip install -e .   # zero external dependencies (or run directly via `python3 -m truetok`)
 ```
 
-### 1. Run against any OpenAI-compatible server
+### 1. Run Official Frontier Suites (`truetok eval`, Quality × Solo Speed × Multi-Thread)
 ```bash
-truetok run \
+truetok eval \
   --url http://127.0.0.1:8080/v1 \
   --model qwen4-35b-a3b \
   --engine qwen4_fast \
-  --engine-version v0.4.2 \
+  --engine-version main \
   --quant NVFP4-MXFP6 \
   --kv-dtype fp8 \
   --drafter dflash2 \
-  --contexts 4096,32768,131072 \
-  --concurrencies 1,4 \
+  --tier core \
+  --contexts 32768,131072 \
+  --concurrencies 1,4,8 \
   --out receipts/rtx5090_qwen4_fast.json
 ```
 
-Optional: pass `--nospec-url http://127.0.0.1:8081/v1` to run Track 0A (`0-DIFF` speculative parity).
+`truetok eval --tier core` (~20–30 min, ~150 real tasks) runs **5 official real-world suites + multi-thread concurrency**, measuring speed, TTFT/TTFA, warm next-turn latency, VRAM, and Watts *while running the real tasks*:
+1. **Agentic Coding + Tools (`Thinking ON`):** 10 sandboxed multi-file repo bug fixes (`list_files`, `read_file`, `search_files`, `patch_file`, `write_file`, `run_tests`) graded on hidden tests.
+2. **EvalPlus HumanEval+ (`Thinking ON`):** Pinned stratified slice (`30` core / `164` full) from `evalplus/humanevalplus`.
+3. **BFCL v3 (`gorilla-llm/Berkeley-Function-Calling-Leaderboard`):** `60` core / `300` full (`simple`, `multiple`, `parallel`) AST-graded tool calling.
+4. **NVIDIA RULER-style Long Context (`32K` + `128K`):** Multi-key NIAH + 4-hop variable tracking + separate labeled warm next-turn TTFT.
+5. **MATH-500 + GPQA Diamond (`Thinking ON`):** `40` core / `698` full exact-graded reasoning.
+6. **Multi-Thread Serving Score (`C=1, 4, 8`):** Explicitly separated aggregate `tok/s`, scaling factor, `TTFT p95`, and `ITL p95/p99`.
+
+Optional: pass `--nospec-url http://127.0.0.1:8081/v1` to verify `0-DIFF` speculative parity, or use `truetok run` for the fast offline smoke harness.
 
 ### 2. Compare two engines (Kernel Noise-Filter Diff)
 ```bash

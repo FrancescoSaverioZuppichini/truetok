@@ -1,0 +1,102 @@
+[
+  {
+    "id": "swe_01_ttl_lru_cache",
+    "prompt": "Fix the bugs in `pkg/cache.py`: (1) expired entries should not count toward `len(cache)` and must be purged on `get`/`set`, (2) `set` must evict the least-recently-used entry when at `max_size`, (3) `get` must refresh recency, and (4) `ttl_s <= 0` should mean immediate expiration (never cached). Run the tests to verify.",
+    "files": {
+      "pkg/__init__.py": "",
+      "pkg/cache.py": "from collections import OrderedDict\n\nclass TTLCache:\n    def __init__(self, max_size=4, ttl_s=10.0, clock=None):\n        self.max_size = max_size\n        self.ttl_s = ttl_s\n        self._clock = clock or (lambda: 0.0)\n        self._store = OrderedDict()\n\n    def get(self, key, default=None):\n        if key not in self._store:\n            return default\n        val, exp = self._store[key]\n        if self._clock() > exp:\n            return default\n        return val\n\n    def set(self, key, value):\n        self._store[key] = (value, self._clock() + self.ttl_s)\n\n    def __len__(self):\n        return len(self._store)\n",
+      "tests/test_cache.py": "import unittest\nfrom pkg.cache import TTLCache\n\nclass TestCache(unittest.TestCase):\n    def test_basic_eviction(self):\n        t = [0.0]\n        c = TTLCache(max_size=2, ttl_s=10.0, clock=lambda: t[0])\n        c.set('a', 1)\n        c.set('b', 2)\n        self.assertEqual(c.get('a'), 1)\n        c.set('c', 3)\n        self.assertIsNone(c.get('b'))\n        self.assertEqual(c.get('a'), 1)\n        self.assertEqual(c.get('c'), 3)\n"
+    },
+    "hidden_tests": "import unittest\nfrom pkg.cache import TTLCache\n\nclass HiddenCache(unittest.TestCase):\n    def test_expiry_and_len_and_zero_ttl(self):\n        t = [0.0]\n        c = TTLCache(max_size=2, ttl_s=5.0, clock=lambda: t[0])\n        c.set('a', 1)\n        t[0] = 3.0\n        c.set('b', 2)\n        t[0] = 6.0\n        self.assertIsNone(c.get('a'))\n        self.assertEqual(len(c), 1)\n        c.set('c', 3)\n        self.assertEqual(c.get('b'), 2)\n        self.assertEqual(c.get('c'), 3)\n        c0 = TTLCache(max_size=2, ttl_s=0.0, clock=lambda: t[0])\n        c0.set('x', 9)\n        self.assertIsNone(c0.get('x'))\n        self.assertEqual(len(c0), 0)\n"
+  },
+  {
+    "id": "swe_02_http_router",
+    "prompt": "Update `pkg/router.py` so `Router.match(method, path)` supports path parameters like `/users/{user_id}/posts/{post_id}`, returns `(handler, params_dict)` on match, returns `('405', {'Allow': sorted_comma_methods})` when the path matches another HTTP method, and `('404', {})` otherwise. Static segments must take priority over `{param}` segments when both match.",
+    "files": {
+      "pkg/__init__.py": "",
+      "pkg/router.py": "class Router:\n    def __init__(self):\n        self._routes = []\n\n    def add(self, method, pattern, handler):\n        self._routes.append((method.upper(), pattern, handler))\n\n    def match(self, method, path):\n        for m, pat, h in self._routes:\n            if m == method.upper() and pat == path:\n                return h, {}\n        return '404', {}\n",
+      "tests/test_router.py": "import unittest\nfrom pkg.router import Router\n\nclass TestRouter(unittest.TestCase):\n    def test_params_and_405(self):\n        r = Router()\n        r.add('GET', '/users/{id}', 'get_user')\n        r.add('POST', '/users/{id}', 'post_user')\n        self.assertEqual(r.match('GET', '/users/42'), ('get_user', {'id': '42'}))\n        self.assertEqual(r.match('DELETE', '/users/42'), ('405', {'Allow': 'GET, POST'}))\n"
+    },
+    "hidden_tests": "import unittest\nfrom pkg.router import Router\n\nclass HiddenRouter(unittest.TestCase):\n    def test_static_priority_and_nested(self):\n        r = Router()\n        r.add('GET', '/users/{id}/posts/{pid}', 'user_post')\n        r.add('GET', '/users/me/posts/{pid}', 'my_post')\n        self.assertEqual(r.match('GET', '/users/me/posts/9'), ('my_post', {'pid': '9'}))\n        self.assertEqual(r.match('GET', '/users/7/posts/9'), ('user_post', {'id': '7', 'pid': '9'}))\n        self.assertEqual(r.match('PUT', '/users/7/posts/9'), ('405', {'Allow': 'GET'}))\n        self.assertEqual(r.match('GET', '/nope'), ('404', {}))\n"
+  },
+  {
+    "id": "swe_03_dag_scheduler",
+    "prompt": "Fix `pkg/dag.py`: `schedule_levels(tasks)` receives a dict `{task_id: [dep_ids...]}`. It must return a list of sorted execution waves (each wave can run in parallel once earlier waves finish), raise `ValueError('cycle')` on any cycle, and raise `KeyError` if any dependency references an unknown task.",
+    "files": {
+      "pkg/__init__.py": "",
+      "pkg/dag.py": "def schedule_levels(tasks):\n    # Buggy naive implementation\n    return [sorted(tasks.keys())]\n",
+      "tests/test_dag.py": "import unittest\nfrom pkg.dag import schedule_levels\n\nclass TestDag(unittest.TestCase):\n    def test_diamond(self):\n        g = {'a': [], 'b': ['a'], 'c': ['a'], 'd': ['b', 'c']}\n        self.assertEqual(schedule_levels(g), [['a'], ['b', 'c'], ['d']])\n"
+    },
+    "hidden_tests": "import unittest\nfrom pkg.dag import schedule_levels\n\nclass HiddenDag(unittest.TestCase):\n    def test_cycle_unknown_empty(self):\n        self.assertEqual(schedule_levels({}), [])\n        with self.assertRaises(ValueError):\n            schedule_levels({'a': ['b'], 'b': ['a']})\n        with self.assertRaises(KeyError):\n            schedule_levels({'a': ['missing']})\n        g = {'x': [], 'y': ['x'], 'z': ['x'], 'w': ['y'], 'v': ['w', 'z']}\n        self.assertEqual(schedule_levels(g), [['x'], ['y', 'z'], ['w'], ['v']])\n"
+  },
+  {
+    "id": "swe_04_token_bucket",
+    "prompt": "Fix `pkg/limiter.py`: `TokenBucket` currently allows tokens to grow past `capacity`, fails on negative clock jumps, and lacks `try_acquire(n=1)` and `wait_time(n=1)` (seconds until `n` tokens are available, raising `ValueError` if `n > capacity` or `n <= 0`).",
+    "files": {
+      "pkg/__init__.py": "",
+      "pkg/limiter.py": "class TokenBucket:\n    def __init__(self, rate, capacity, clock=None):\n        self.rate = float(rate)\n        self.capacity = float(capacity)\n        self._clock = clock or (lambda: 0.0)\n        self._tokens = float(capacity)\n        self._last = self._clock()\n\n    def _refill(self):\n        now = self._clock()\n        self._tokens += (now - self._last) * self.rate\n        self._last = now\n\n    def try_acquire(self, n=1):\n        self._refill()\n        if self._tokens >= n:\n            self._tokens -= n\n            return True\n        return False\n",
+      "tests/test_limiter.py": "import unittest\nfrom pkg.limiter import TokenBucket\n\nclass TestLimiter(unittest.TestCase):\n    def test_cap_and_wait(self):\n        t = [0.0]\n        b = TokenBucket(rate=2.0, capacity=4.0, clock=lambda: t[0])\n        t[0] = 100.0\n        self.assertTrue(b.try_acquire(4))\n        self.assertFalse(b.try_acquire(1))\n        self.assertAlmostEqual(b.wait_time(1), 0.5)\n"
+    },
+    "hidden_tests": "import unittest\nfrom pkg.limiter import TokenBucket\n\nclass HiddenLimiter(unittest.TestCase):\n    def test_edge_cases(self):\n        t = [10.0]\n        b = TokenBucket(rate=4.0, capacity=8.0, clock=lambda: t[0])\n        self.assertTrue(b.try_acquire(8))\n        t[0] = 5.0  # backwards clock jump must not subtract tokens\n        self.assertAlmostEqual(b.wait_time(2), 0.5)\n        t[0] = 6.0\n        self.assertTrue(b.try_acquire(4))\n        with self.assertRaises(ValueError):\n            b.wait_time(9)\n        with self.assertRaises(ValueError):\n            b.try_acquire(0)\n"
+  },
+  {
+    "id": "swe_05_ini_parser",
+    "prompt": "Fix `pkg/config.py`: `parse_ini(text)` must parse `[section]` headers, `key = value` pairs (preserving `=` inside values), strip inline `#` or `;` comments ONLY outside double quotes, support quoted values with unescaping of `\\\"` and `\\n`, and coerce unquoted `true`/`false` to bool and base-10 integers to int.",
+    "files": {
+      "pkg/__init__.py": "",
+      "pkg/config.py": "def parse_ini(text):\n    out = {}\n    sec = 'default'\n    for line in text.splitlines():\n        line = line.strip()\n        if not line or line.startswith('#'):\n            continue\n        if line.startswith('[') and line.endswith(']'):\n            sec = line[1:-1]\n            out.setdefault(sec, {})\n        elif '=' in line:\n            k, v = line.split('=')\n            out.setdefault(sec, {})[k.strip()] = v.strip()\n    return out\n",
+      "tests/test_config.py": "import unittest\nfrom pkg.config import parse_ini\n\nclass TestConfig(unittest.TestCase):\n    def test_basic(self):\n        cfg = parse_ini('[srv]\\nport = 8080 # http\\ntls = true\\nurl = \"http://a?x=1#frag\"\\n')\n        self.assertEqual(cfg['srv']['port'], 8080)\n        self.assertIs(cfg['srv']['tls'], True)\n        self.assertEqual(cfg['srv']['url'], 'http://a?x=1#frag')\n"
+    },
+    "hidden_tests": "import unittest\nfrom pkg.config import parse_ini\n\nclass HiddenConfig(unittest.TestCase):\n    def test_complex(self):\n        src = '[app]\\nmsg = \"hi \\\"world\\\"\\nline2\" ; inline\\nneg = -42\\nflag = false\\nraw = a=b=c # end\\n'\n        cfg = parse_ini(src)\n        self.assertEqual(cfg['app']['msg'], 'hi \"world\"\\nline2')\n        self.assertEqual(cfg['app']['neg'], -42)\n        self.assertIs(cfg['app']['flag'], False)\n        self.assertEqual(cfg['app']['raw'], 'a=b=c')\n"
+  },
+  {
+    "id": "swe_06_circuit_breaker",
+    "prompt": "Fix `pkg/breaker.py`: implement a proper 3-state `CircuitBreaker(failure_threshold, recovery_timeout_s, clock)` with states `CLOSED`, `OPEN`, `HALF_OPEN`. When `CLOSED`, consecutive failures reaching `failure_threshold` open the breaker (a success resets failure count). While `OPEN`, calls raise `RuntimeError('circuit_open')` until `recovery_timeout_s` has elapsed, at which point one probe call is allowed in `HALF_OPEN`: if it succeeds -> `CLOSED`, if it fails -> `OPEN` immediately with a fresh timer.",
+    "files": {
+      "pkg/__init__.py": "",
+      "pkg/breaker.py": "class CircuitBreaker:\n    def __init__(self, failure_threshold=3, recovery_timeout_s=5.0, clock=None):\n        self.failure_threshold = failure_threshold\n        self.recovery_timeout_s = recovery_timeout_s\n        self._clock = clock or (lambda: 0.0)\n        self.state = 'CLOSED'\n\n    def call(self, fn, *args, **kwargs):\n        return fn(*args, **kwargs)\n",
+      "tests/test_breaker.py": "import unittest\nfrom pkg.breaker import CircuitBreaker\n\nclass TestBreaker(unittest.TestCase):\n    def test_trip_and_recover(self):\n        t = [0.0]\n        cb = CircuitBreaker(2, 5.0, clock=lambda: t[0])\n        def fail(): raise ValueError('boom')\n        for _ in range(2):\n            with self.assertRaises(ValueError): cb.call(fail)\n        self.assertEqual(cb.state, 'OPEN')\n        with self.assertRaises(RuntimeError): cb.call(lambda: 1)\n        t[0] = 6.0\n        self.assertEqual(cb.call(lambda: 42), 42)\n        self.assertEqual(cb.state, 'CLOSED')\n"
+    },
+    "hidden_tests": "import unittest\nfrom pkg.breaker import CircuitBreaker\n\nclass HiddenBreaker(unittest.TestCase):\n    def test_half_open_fail_and_reset(self):\n        t = [0.0]\n        cb = CircuitBreaker(2, 5.0, clock=lambda: t[0])\n        def fail(): raise ValueError('x')\n        with self.assertRaises(ValueError): cb.call(fail)\n        self.assertEqual(cb.call(lambda: 'ok'), 'ok')  # resets failures\n        with self.assertRaises(ValueError): cb.call(fail)\n        self.assertEqual(cb.state, 'CLOSED')\n        with self.assertRaises(ValueError): cb.call(fail)\n        self.assertEqual(cb.state, 'OPEN')\n        t[0] = 5.0\n        with self.assertRaises(ValueError): cb.call(fail)  # half-open probe fails\n        self.assertEqual(cb.state, 'OPEN')\n        t[0] = 8.0\n        with self.assertRaises(RuntimeError): cb.call(lambda: 1)  # fresh timer from t=5\n        t[0] = 10.0\n        self.assertEqual(cb.call(lambda: 7), 7)\n        self.assertEqual(cb.state, 'CLOSED')\n"
+  },
+  {
+    "id": "swe_07_cron_matcher",
+    "prompt": "Fix `pkg/cron.py`: `cron_matches(expr, dt)` takes a 5-field cron expression (`minute hour dom month dow`) and a `datetime.datetime` object (`dow`: 0=Sunday..6=Saturday, also accepting 7 as Sunday). Support `*`, `*/step`, `a-b`, `a-b/step`, and comma-separated lists.",
+    "files": {
+      "pkg/__init__.py": "",
+      "pkg/cron.py": "def cron_matches(expr, dt):\n    fields = expr.split()\n    if len(fields) != 5:\n        raise ValueError('expected 5 fields')\n    return all(f == '*' for f in fields)\n",
+      "tests/test_cron.py": "import unittest\nfrom datetime import datetime\nfrom pkg.cron import cron_matches\n\nclass TestCron(unittest.TestCase):\n    def test_steps_and_ranges(self):\n        dt = datetime(2026, 12, 14, 9, 15)  # Monday (dow=1)\n        self.assertTrue(cron_matches('*/15 9-17 * 12 1-5', dt))\n        self.assertFalse(cron_matches('*/10 9-17 * 12 1-5', dt))\n"
+    },
+    "hidden_tests": "import unittest\nfrom datetime import datetime\nfrom pkg.cron import cron_matches\n\nclass HiddenCron(unittest.TestCase):\n    def test_sunday_and_lists(self):\n        sun = datetime(2026, 12, 13, 14, 30)  # Sunday\n        self.assertTrue(cron_matches('0,30 10-16/2 13 12 0', sun))\n        self.assertTrue(cron_matches('0,30 10-16/2 13 12 7', sun))\n        self.assertFalse(cron_matches('0,30 10-16/2 13 12 1-6', sun))\n        self.assertFalse(cron_matches('0,30 11-16/2 13 12 0', sun))\n"
+  },
+  {
+    "id": "swe_08_table_query",
+    "prompt": "Fix `pkg/query.py`: implement `query_rows(rows, where=None, group_by=None, agg=None, order_by=None, desc=False, limit=None)`. `where` is a dict `{col: val}` or callable `(row) -> bool`. When `group_by` and `agg` (`{'out_col': ('sum'|'count'|'avg'|'max'|'min', 'src_col')}`) are provided, return grouped dicts. Then apply `order_by` (tie-stable) and `limit`.",
+    "files": {
+      "pkg/__init__.py": "",
+      "pkg/query.py": "def query_rows(rows, where=None, group_by=None, agg=None, order_by=None, desc=False, limit=None):\n    return list(rows)\n",
+      "tests/test_query.py": "import unittest\nfrom pkg.query import query_rows\n\nclass TestQuery(unittest.TestCase):\n    def test_group_and_order(self):\n        rows = [\n            {'team': 'a', 'score': 10},\n            {'team': 'b', 'score': 20},\n            {'team': 'a', 'score': 30},\n        ]\n        res = query_rows(rows, group_by='team', agg={'total': ('sum', 'score')}, order_by='total', desc=True)\n        self.assertEqual(res, [{'team': 'a', 'total': 40}, {'team': 'b', 'total': 20}])\n"
+    },
+    "hidden_tests": "import unittest\nfrom pkg.query import query_rows\n\nclass HiddenQuery(unittest.TestCase):\n    def test_where_avg_limit(self):\n        rows = [\n            {'k': 'x', 'v': 2, 'ok': True},\n            {'k': 'x', 'v': 6, 'ok': True},\n            {'k': 'x', 'v': 99, 'ok': False},\n            {'k': 'y', 'v': 10, 'ok': True},\n        ]\n        res = query_rows(rows, where={'ok': True}, group_by='k', agg={'avg_v': ('avg', 'v'), 'n': ('count', 'v')}, order_by='avg_v', desc=True, limit=1)\n        self.assertEqual(res, [{'k': 'y', 'avg_v': 10.0, 'n': 1}])\n"
+  },
+  {
+    "id": "swe_09_patch_apply",
+    "prompt": "Fix `pkg/patcher.py`: `apply_unified_hunks(original_text, hunks)` where each hunk is `(start_line_1based, old_lines, new_lines)`. Validate that `old_lines` match the exact lines at `start_line_1based` in the original text (else raise `ValueError('context_mismatch')`), apply all hunks cleanly even when earlier hunks change line counts, and preserve trailing newline behavior.",
+    "files": {
+      "pkg/__init__.py": "",
+      "pkg/patcher.py": "def apply_unified_hunks(original_text, hunks):\n    return original_text\n",
+      "tests/test_patcher.py": "import unittest\nfrom pkg.patcher import apply_unified_hunks\n\nclass TestPatcher(unittest.TestCase):\n    def test_two_hunks(self):\n        orig = 'a\\nb\\nc\\nd\\ne\\n'\n        hunks = [(2, ['b'], ['B1', 'B2']), (5, ['e'], ['E'])]\n        self.assertEqual(apply_unified_hunks(orig, hunks), 'a\\nB1\\nB2\\nc\\nd\\nE\\n')\n"
+    },
+    "hidden_tests": "import unittest\nfrom pkg.patcher import apply_unified_hunks\n\nclass HiddenPatcher(unittest.TestCase):\n    def test_delete_and_mismatch(self):\n        orig = '1\\n2\\n3\\n4'\n        res = apply_unified_hunks(orig, [(1, ['1', '2'], []), (4, ['4'], ['4a', '4b'])])\n        self.assertEqual(res, '3\\n4a\\n4b')\n        with self.assertRaises(ValueError):\n            apply_unified_hunks(orig, [(2, ['WRONG'], ['x'])])\n"
+  },
+  {
+    "id": "swe_10_kv_wal",
+    "prompt": "Fix `pkg/wal.py`: `WALStore(path)` persists `put(k, v)` and `delete(k)` as newline-delimited JSON records with CRC32 checksums (`zlib.crc32`). On replay (`load()`), ignore a single truncated/corrupted trailing line (simulating a crash mid-write), raise `ValueError('corrupt_wal')` if any non-final record has a bad checksum, and support `compact()` to rewrite only live keys.",
+    "files": {
+      "pkg/__init__.py": "",
+      "pkg/wal.py": "import json\nfrom pathlib import Path\n\nclass WALStore:\n    def __init__(self, path):\n        self.path = Path(path)\n        self.data = {}\n\n    def put(self, key, value):\n        self.data[key] = value\n\n    def delete(self, key):\n        self.data.pop(key, None)\n\n    def load(self):\n        return dict(self.data)\n\n    def compact(self):\n        pass\n",
+      "tests/test_wal.py": "import tempfile, unittest\nfrom pathlib import Path\nfrom pkg.wal import WALStore\n\nclass TestWAL(unittest.TestCase):\n    def test_replay_and_compact(self):\n        with tempfile.TemporaryDirectory() as td:\n            p = Path(td) / 'store.wal'\n            w = WALStore(p)\n            w.put('a', 1); w.put('b', 2); w.delete('a'); w.put('b', 3)\n            w2 = WALStore(p)\n            self.assertEqual(w2.load(), {'b': 3})\n            w2.compact()\n            w3 = WALStore(p)\n            self.assertEqual(w3.load(), {'b': 3})\n"
+    },
+    "hidden_tests": "import tempfile, unittest\nfrom pathlib import Path\nfrom pkg.wal import WALStore\n\nclass HiddenWAL(unittest.TestCase):\n    def test_crash_tail_and_mid_corruption(self):\n        with tempfile.TemporaryDirectory() as td:\n            p = Path(td) / 'store.wal'\n            w = WALStore(p)\n            w.put('k1', 'v1'); w.put('k2', 'v2')\n            with open(p, 'a', encoding='utf-8') as f:\n                f.write('{\"op\":\"put\",\"k\":\"k3\"')\n            self.assertEqual(WALStore(p).load(), {'k1': 'v1', 'k2': 'v2'})\n            lines = p.read_text(encoding='utf-8').splitlines()\n            lines[0] = lines[0].replace('v1', 'XX')\n            p.write_text('\\n'.join(lines) + '\\n', encoding='utf-8')\n            with self.assertRaises(ValueError):\n                WALStore(p).load()\n"
+  }
+]

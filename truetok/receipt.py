@@ -84,10 +84,26 @@ def evaluate_conformance(tracks: Dict[str, Any], profile: str) -> Dict[str, Any]
         if empties > 0:
             warnings.append(f"Detected {empties} empty answer(s) (e.g. thinking cap exhausted) in Track 0B.")
 
-    # Cold-cache audit on Track 1 (Solo) and Track 2 (Long-Context cold)
+    # Official v2.0 frontier suites quality & cache audit
+    suite_pcts: List[float] = []
+    for sk in ("agentic_swe", "humanevalplus", "bfcl_v3", "ruler", "reasoning"):
+        st = tracks.get(sk)
+        if isinstance(st, dict) and st.get("status") == "completed" and st.get("pass_pct") is not None:
+            suite_pcts.append(float(st["pass_pct"]))
+            loops = int(st.get("loop_count", 0))
+            empties = int(st.get("empty_answer_count", 0))
+            if loops > 0:
+                warnings.append(f"Detected {loops} degenerate repeating loop(s) in {sk}.")
+            if empties > 0:
+                warnings.append(f"Detected {empties} empty answer(s) in {sk}.")
+    if suite_pcts:
+        avg_q = round(sum(suite_pcts) / len(suite_pcts), 2)
+        badges.append(f"QUALITY:{avg_q:.1f}%")
+
+    # Cold-cache audit on Track 1 (Solo), Track 2 (Long-Context cold), and RULER cold
     cold_cache_hits = 0
     missing_usage = 0
-    for key in ("track1_solo", "track2_longctx"):
+    for key in ("track1_solo", "track2_longctx", "ruler"):
         tr = tracks.get(key)
         if not isinstance(tr, dict):
             continue

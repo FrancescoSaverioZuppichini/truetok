@@ -53,6 +53,8 @@ class StreamResult:
     content: str = ""
     reasoning: str = ""
     full_text: str = ""
+    tool_calls: List[Dict[str, Any]] = field(default_factory=list)
+    native_tool_calls: bool = False
     output_sha256: str = ""
     finish_reason: str = ""
     prompt_tokens: int = 0
@@ -139,6 +141,8 @@ class OpenAIClient:
         top_p: float = 1.0,
         top_k: Optional[int] = None,
         seed: Optional[int] = 42,
+        tools: Optional[List[Dict[str, Any]]] = None,
+        tool_choice: Optional[Any] = None,
         extra: Optional[Dict[str, Any]] = None,
     ) -> StreamResult:
         body: Dict[str, Any] = {
@@ -154,6 +158,10 @@ class OpenAIClient:
             body["top_k"] = int(top_k)
         if seed is not None:
             body["seed"] = int(seed)
+        if tools:
+            body["tools"] = tools
+            if tool_choice is not None:
+                body["tool_choice"] = tool_choice
         body.update(self.extra_body)
         if extra:
             body.update(extra)
@@ -168,6 +176,7 @@ class OpenAIClient:
         t_prev_tok: Optional[float] = None
         content_parts: List[str] = []
         reason_parts: List[str] = []
+        tc_acc: Dict[int, Dict[str, Any]] = {}
         in_inline_think = False
 
         try:
@@ -222,11 +231,12 @@ class OpenAIClient:
                 delta = ch0.get("delta") or {}
                 r_txt = delta.get("reasoning_content") or delta.get("reasoning") or ""
                 c_txt = delta.get("content") or ""
+                tc_deltas = delta.get("tool_calls") or []
 
                 # Handle inline <think>...</think> emitted inside `content` by some engines
                 if c_txt and "<think>" in c_txt:
                     in_inline_think = True
-                has_non_empty = bool(r_txt or c_txt)
+                has_non_empty = bool(r_txt or c_txt or tc_deltas)
                 if has_non_empty:
                     res.chunk_count += 1
                     if t_first_tok is None:
@@ -234,6 +244,27 @@ class OpenAIClient:
                     elif t_prev_tok is not None:
                         res.itl_ms.append((now - t_prev_tok) * 1000.0)
                     t_prev_tok = now
+
+                if tc_deltas and isinstance(tc_deltas, list):
+                    if t_first_ans is None:
+                        t_first_ans = now
+                    for tcd in tc_deltas:
+                        if not isinstance(tcd, dict):
+                            continue
+                        idx = int(tcd.get("index", 0))
+                        slot = tc_acc.setdefault(idx, {
+                            "id": f"call_{idx}",
+                            "type": "function",
+                            "function": {"name": "", "arguments": ""},
+                        })
+                        if tcd.get("id"):
+                            slot["id"] = str(tcd["id"])
+                        fn = tcd.get("function") or {}
+                        if isinstance(fn, dict):
+                            if fn.get("name"):
+                                slot["function"]["name"] += str(fn["name"])
+                            if fn.get("arguments"):
+                                slot["function"]["arguments"] += str(fn["arguments"])
 
                 if r_txt:
                     reason_parts.append(r_txt)
@@ -273,10 +304,14 @@ class OpenAIClient:
 
         res.reasoning = raw_reason
         res.content = raw_content
-        res.full_text = (f"<think>{raw_reason}</think>{raw_content}" if raw_reason else raw_content)
+        if tc_acc:
+            res.tool_calls = [tc_acc[i] for i in sorted(tc_acc.keys())]
+            res.native_tool_calls = True
+        tc_sig = json.dumps(res.tool_calls, sort_keys=True) if res.tool_calls else ""
+        res.full_text = (f"<think>{raw_reason}</think>{raw_content}" if raw_reason else raw_content) + tc_sig
         res.output_sha256 = hashlib.sha256(res.full_text.encode("utf-8")).hexdigest()
         res.loop_detected = detect_text_loop(res.reasoning) or detect_text_loop(res.content)
-        res.empty_answer = (len(res.content.strip()) == 0)
+        res.empty_answer = (len(res.content.strip()) == 0 and not res.tool_calls)
 
         # Honest token throughput: never divide by TTFR, always prefer server usage completion_tokens.
         eff_toks = res.completion_tokens if res.usage_reported and res.completion_tokens > 0 else res.chunk_count

@@ -151,11 +151,43 @@ def compare_receipts_markdown(a: Dict[str, Any], b: Dict[str, Any]) -> str:
 
 def _extract_row(receipt: Dict[str, Any], source: str) -> Dict[str, Any]:
     g_reg = _g(receipt, "tracks", "track1_solo", "arms", "greedy", "regimes", default={})
-    s_reg = _g(receipt, "tracks", "track1_solo", "arms", "sampled", "regimes", default={})
     tiers = _g(receipt, "tracks", "track2_longctx", "tiers", default=[])
     deepest = tiers[-1] if tiers else {}
     mean_w = float(_g(receipt, "telemetry", "mean_power_w", default=0.0) or 0.0)
-    solo_med = float(_g(receipt, "tracks", "track1_solo", "arms", "greedy", "overall_median_decode_tps", default=0.0) or 0.0)
+
+    # Support both v1 tracks and v2 official frontier suites seamlessly
+    ag = _g(receipt, "tracks", "agentic_swe", default={})
+    he = _g(receipt, "tracks", "humanevalplus", default={})
+    bf = _g(receipt, "tracks", "bfcl_v3", default={})
+    ru = _g(receipt, "tracks", "ruler", default={})
+    re_s = _g(receipt, "tracks", "reasoning", default={})
+    mt = _g(receipt, "tracks", "multithread", default={}) or _g(receipt, "tracks", "track3_concurrency", default={})
+
+    suite_scores = [
+        float(x["pass_pct"]) for x in (ag, he, bf, ru, re_s)
+        if isinstance(x, dict) and x.get("status") == "completed" and x.get("pass_pct") is not None
+    ]
+    if suite_scores:
+        quality_pct: Optional[float] = round(sum(suite_scores) / len(suite_scores), 2)
+    else:
+        quality_pct = _g(receipt, "tracks", "track0_quality", "pass_pct")
+
+    dec_cands = [
+        float(x["median_decode_tps"]) for x in (ag, he, bf, ru, re_s)
+        if isinstance(x, dict) and (x.get("median_decode_tps") or 0) > 0
+    ]
+    solo_med = (
+        round(sum(dec_cands) / len(dec_cands), 2)
+        if dec_cands
+        else float(_g(receipt, "tracks", "track1_solo", "arms", "greedy", "overall_median_decode_tps", default=0.0) or 0.0)
+    )
+    warm_ttft = (
+        ag.get("median_next_turn_ttft_ms")
+        or ru.get("median_warm_next_turn_ttft_ms")
+        or _g(deepest, "warm_next_turn", "ttft_ms")
+    )
+    c4_tps = mt.get("c4_agg_tps") or None
+    c8_tps = mt.get("c8_agg_tps") or None
     return {
         "source": source,
         "engine": _g(receipt, "engine", "name", default="?"),
@@ -166,14 +198,20 @@ def _extract_row(receipt: Dict[str, Any], source: str) -> Dict[str, Any]:
         "profile": receipt.get("profile", "default"),
         "badges": _g(receipt, "conformance", "badges", default=[]),
         "conforming": bool(_g(receipt, "conformance", "conforming", default=False)),
-        "quality_pct": _g(receipt, "tracks", "track0_quality", "pass_pct"),
-        "hard_prose_tps": _g(g_reg, "hard_prose", "median_decode_tps"),
-        "fresh_code_tps": _g(g_reg, "fresh_code", "median_decode_tps"),
-        "sampled_tps": _g(receipt, "tracks", "track1_solo", "arms", "sampled", "overall_median_decode_tps"),
-        "deep_ctx": deepest.get("target_tokens"),
-        "deep_prefill_tps": _g(deepest, "cold", "prefill_tps"),
-        "warm_ttft_ms": _g(deepest, "warm_next_turn", "ttft_ms"),
-        "agent_wall_s": _g(receipt, "tracks", "track3_agent", "total_wall_s"),
+        "quality_pct": quality_pct,
+        "agentic_pct": ag.get("pass_pct"),
+        "agentic_wall_s": ag.get("median_wall_s_per_solved"),
+        "humaneval_pct": he.get("pass_pct"),
+        "bfcl_pct": bf.get("pass_pct"),
+        "ruler_pct": ru.get("pass_pct"),
+        "reasoning_pct": re_s.get("pass_pct"),
+        "solo_tps": solo_med or None,
+        "hard_prose_tps": _g(g_reg, "hard_prose", "median_decode_tps") or (solo_med or None),
+        "fresh_code_tps": _g(g_reg, "fresh_code", "median_decode_tps") or he.get("median_decode_tps"),
+        "warm_ttft_ms": warm_ttft,
+        "c4_agg_tps": c4_tps,
+        "c8_agg_tps": c8_tps,
+        "c4_scaling_x": mt.get("c4_scaling_x"),
         "peak_vram_mib": _g(receipt, "telemetry", "peak_vram_mib", default=0),
         "tps_per_watt": round(solo_med / mean_w, 3) if (solo_med > 0 and mean_w > 0) else None,
         "sha256": str(receipt.get("receipt_sha256", ""))[:12],
@@ -182,20 +220,23 @@ def _extract_row(receipt: Dict[str, Any], source: str) -> Dict[str, Any]:
 
 def render_leaderboard_markdown(receipts: List[tuple[str, Dict[str, Any]]]) -> str:
     rows = [_extract_row(r, src) for src, r in receipts]
-    rows.sort(key=lambda x: (not x["conforming"], -(x["hard_prose_tps"] or 0.0)))
+    rows.sort(key=lambda x: (not x["conforming"], -(x["quality_pct"] or 0.0), -(x["solo_tps"] or 0.0)))
     lines = [
-        "# truetok Leaderboard",
+        "# truetok Leaderboard (Quality × Solo Speed × Multi-Thread Serving)",
         "",
-        "| Engine | GPU | Model / Quant | Profile | Badges | Quality | Prose (`tok/s`) | Code (`tok/s`) | Warm TTFT (ms) | Peak VRAM (MiB) | `tok/s/W` | Receipt |",
-        "|---|---|---|---|---|---:|---:|---:|---:|---:|---:|---|",
+        "| Engine | GPU | Model / Quant | Badges | Quality % | Agentic % | HE+ % | BFCL % | RULER % | Math/GPQA % | Solo (`tok/s`) | Warm TTFT (ms) | Multi-Thread `C=4` (`tok/s`) | Peak VRAM (MiB) | `tok/s/W` | Receipt |",
+        "|---|---|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---|",
     ]
+    def _p(v: Optional[float]) -> str:
+        return f"{v:.1f}%" if v is not None else "—"
     for r in rows:
         b = " ".join(f"`{x}`" for x in r["badges"]) or "—"
-        q = f"{r['quality_pct']:.1f}%" if r["quality_pct"] is not None else "—"
+        c4 = f"{r['c4_agg_tps']} ({r['c4_scaling_x']}×)" if (r["c4_agg_tps"] and r["c4_scaling_x"]) else (str(r["c4_agg_tps"]) if r["c4_agg_tps"] else "—")
         lines.append(
             f"| **{r['engine']}** `{r['version']}` | {r['gpu']} | `{r['model']}` `{r['quant']}` "
-            f"| `{r['profile']}` | {b} | {q} | {r['hard_prose_tps'] or '—'} | {r['fresh_code_tps'] or '—'} "
-            f"| {r['warm_ttft_ms'] or '—'} | {r['peak_vram_mib'] or '—'} | {r['tps_per_watt'] or '—'} | `{r['sha256']}` |"
+            f"| {b} | {_p(r['quality_pct'])} | {_p(r['agentic_pct'])} | {_p(r['humaneval_pct'])} | {_p(r['bfcl_pct'])} "
+            f"| {_p(r['ruler_pct'])} | {_p(r['reasoning_pct'])} | {r['solo_tps'] or '—'} | {r['warm_ttft_ms'] or '—'} "
+            f"| {c4} | {r['peak_vram_mib'] or '—'} | {r['tps_per_watt'] or '—'} | `{r['sha256']}` |"
         )
     return "\n".join(lines) + "\n"
 
@@ -236,8 +277,10 @@ def render_leaderboard_html(receipts: List[tuple[str, Dict[str, Any]]]) -> str:
   <thead>
     <tr>
       <th>Engine</th><th>GPU</th><th>Model / Quant</th><th>Badges</th>
-      <th class="num">Quality</th><th class="num">Prose tok/s</th><th class="num">Code tok/s</th>
-      <th class="num">Warm TTFT ms</th><th class="num">Peak VRAM MiB</th><th class="num">tok/s/W</th><th>Receipt</th>
+      <th class="num">Quality</th><th class="num">Agentic</th><th class="num">HE+</th>
+      <th class="num">BFCL</th><th class="num">RULER</th><th class="num">Math/GPQA</th>
+      <th class="num">Solo tok/s</th><th class="num">Warm TTFT ms</th><th class="num">MT C=4 tok/s</th>
+      <th class="num">VRAM MiB</th><th class="num">tok/s/W</th><th>Receipt</th>
     </tr>
   </thead>
   <tbody id="tb"></tbody>
@@ -245,6 +288,7 @@ def render_leaderboard_html(receipts: List[tuple[str, Dict[str, Any]]]) -> str:
 <script>
 const ROWS = {data_json};
 function esc(s) {{ return String(s ?? "—").replace(/[&<>]/g, c => ({{"&":"&amp;","<":"&lt;",">":"&gt;"}}[c])); }}
+function pct(v) {{ return v != null ? Number(v).toFixed(1)+"%" : "—"; }}
 function render() {{
   const q = document.getElementById("q").value.trim().toLowerCase();
   const oc = document.getElementById("onlyConf").checked;
@@ -258,15 +302,21 @@ function render() {{
       const cls = (b === "LOSSY-SPEC" || b === "CACHE-TAINTED" || b === "QUALITY-WARN") ? "badge bad" : "badge ok";
       return `<span class="${{cls}}">${{esc(b)}}</span>`;
     }}).join("");
+    const c4 = r.c4_agg_tps ? (r.c4_scaling_x ? `${{r.c4_agg_tps}} (${{r.c4_scaling_x}}x)` : `${{r.c4_agg_tps}}`) : "—";
     return `<tr>
       <td><b>${{esc(r.engine)}}</b> <code>${{esc(r.version)}}</code></td>
       <td>${{esc(r.gpu)}}</td>
       <td><code>${{esc(r.model)}}</code> <code>${{esc(r.quant)}}</code></td>
       <td>${{badges || "—"}}</td>
-      <td class="num">${{r.quality_pct != null ? r.quality_pct.toFixed(1)+"%" : "—"}}</td>
-      <td class="num">${{r.hard_prose_tps ?? "—"}}</td>
-      <td class="num">${{r.fresh_code_tps ?? "—"}}</td>
+      <td class="num"><b>${{pct(r.quality_pct)}}</b></td>
+      <td class="num">${{pct(r.agentic_pct)}}</td>
+      <td class="num">${{pct(r.humaneval_pct)}}</td>
+      <td class="num">${{pct(r.bfcl_pct)}}</td>
+      <td class="num">${{pct(r.ruler_pct)}}</td>
+      <td class="num">${{pct(r.reasoning_pct)}}</td>
+      <td class="num">${{r.solo_tps ?? r.hard_prose_tps ?? "—"}}</td>
       <td class="num">${{r.warm_ttft_ms ?? "—"}}</td>
+      <td class="num">${{esc(c4)}}</td>
       <td class="num">${{r.peak_vram_mib || "—"}}</td>
       <td class="num">${{r.tps_per_watt ?? "—"}}</td>
       <td><code>${{esc(r.sha256)}}</code></td>
