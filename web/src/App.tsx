@@ -1,257 +1,200 @@
-import React, { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import { loadReceipts } from "./data";
 import type { ReceiptRow } from "./types";
-import { ParetoChart } from "./components/ParetoChart";
-import { MultiThreadScales } from "./components/MultiThreadScales";
 import { ReceiptDrawer } from "./components/ReceiptDrawer";
+import { Dashboard } from "./components/Dashboard";
+import { Methodology, Setup } from "./components/Methodology";
+import { Icon, Seal, Command, core, repo } from "./components/UI";
 
-type SortKey =
-  | "qualityPct"
-  | "agenticPct"
-  | "humanevalPct"
-  | "bfclPct"
-  | "rulerPct"
-  | "reasoningPct"
-  | "soloTps"
-  | "warmTtftMs"
-  | "c4AggTps"
-  | "peakVramMib"
-  | "tpsPerWatt";
+const allRows = loadReceipts();
 
-export const App: React.FC = () => {
-  const allRows = useMemo(() => loadReceipts(), []);
-  const [search, setSearch] = useState("");
-  const [gpuFilter, setGpuFilter] = useState("ALL");
-  const [onlyConforming, setOnlyConforming] = useState(false);
-  const [sortKey, setSortKey] = useState<SortKey>("qualityPct");
-  const [sortAsc, setSortAsc] = useState(false);
-  const [selectedId, setSelectedId] = useState<string | null>(allRows[0]?.id ?? null);
-  const [drawerRow, setDrawerRow] = useState<ReceiptRow | null>(null);
-
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setDrawerRow(null);
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, []);
-
-  const gpus = useMemo(
-    () => ["ALL", ...Array.from(new Set(allRows.map((r) => r.gpu)))],
-    [allRows]
-  );
-
-  const filtered = useMemo(() => {
-    const q = search.trim().toLowerCase();
-    const list = allRows.filter((r) => {
-      if (onlyConforming && !r.conforming) return false;
-      if (gpuFilter !== "ALL" && r.gpu !== gpuFilter) return false;
-      if (!q) return true;
-      return `${r.engine} ${r.engineVersion} ${r.gpu} ${r.model} ${r.quant} ${r.drafter} ${r.badges.join(" ")}`
-        .toLowerCase()
-        .includes(q);
-    });
-    list.sort((a, b) => {
-      const av = a[sortKey];
-      const bv = b[sortKey];
-      if (av === null && bv === null) return 0;
-      if (av === null) return 1;
-      if (bv === null) return -1;
-      return sortAsc ? av - bv : bv - av;
-    });
-    return list;
-  }, [allRows, search, gpuFilter, onlyConforming, sortKey, sortAsc]);
-
-  const selectedRow =
-    filtered.find((r) => r.id === selectedId) ?? filtered[0] ?? null;
-
-  const toggleSort = (k: SortKey) => {
-    if (sortKey === k) {
-      setSortAsc(!sortAsc);
-    } else {
-      setSortKey(k);
-      setSortAsc(k === "warmTtftMs" || k === "peakVramMib");
-    }
-  };
-
-  const p = (v: number | null) => (v !== null ? `${v.toFixed(1)}%` : "—");
-  const n = (v: number | null, d = 1) => (v !== null ? v.toFixed(d) : "—");
-
+function Calibration({ preview }: { preview: () => void }) {
   return (
-    <div className="shell">
-      {/* 00 / METROLOGY HERO INSTRUMENT */}
-      <header className="hero-panel">
-        <div className="hero-left">
-          <div className="hero-eyebrow">
-            <span className="cal-dot" />
-            <span>PROTOCOL V2.0 · CRYPTOGRAPHICALLY VERIFIED KERNEL METROLOGY</span>
-          </div>
-          <div className="wordmark">
-            <h1>truetok</h1>
-            <span className="tagline">Real quality. Real throughput. Reproducible proof.</span>
-          </div>
-          <div className="hero-meta">
-            <span><strong>{allRows.length}</strong> SEALED RECEIPTS</span>
-            <span><strong>5</strong> FRONTIER SUITES (AGENTIC · HE+ · BFCL · RULER · MATH/GPQA)</span>
-            <span><strong>SOLO + C=4/8</strong> MULTI-THREAD</span>
-            <a className="btn" href="https://github.com/chenwainuo/truetok" target="_blank" rel="noreferrer">
-              GITHUB / SUBMIT RECEIPT ↗
-            </a>
-          </div>
+    <section className="calibration">
+      <article className="panel">
+        <div className="panelHead">
+          <h2>
+            <Icon name="chart" size={21} />
+            Leaderboard
+          </h2>
+          <span className="count">0 sealed receipts</span>
+          <span className="status">
+            <i />
+            Calibrating
+          </span>
         </div>
-        <div className="hero-art">
-          <img src="/assets/metrology-instrument.jpg" alt="truetok Swiss metrology reference instrument" />
+        <div className="waiting">
+          <div className="signal" aria-hidden="true">
+            <svg viewBox="0 0 800 120" preserveAspectRatio="none">
+              <defs>
+                <linearGradient id="wave">
+                  {[0, 0.2, 0.43, 0.5, 0.57, 0.8, 1].map((offset, i) => (
+                    <stop
+                      key={i}
+                      offset={offset}
+                      stopColor="currentColor"
+                      stopOpacity={[0, 0.32, 0.94, 1, 0.94, 0.32, 0][i]}
+                    />
+                  ))}
+                </linearGradient>
+              </defs>
+              {Array.from({ length: 26 }, (_, i) => {
+                const points = Array.from({ length: 321 }, (_, j) => {
+                  const x = j * 2.5,
+                    t = (x - 400) / 85;
+                  const y = 60 + (50 - i * 0.65) * Math.exp(-0.26 * t * t) * Math.sin(t * 4 + i * 0.14);
+                  return x + "," + y.toFixed(2);
+                });
+                return (
+                  <polyline
+                    key={i}
+                    points={points.join(" ")}
+                    fill="none"
+                    stroke="url(#wave)"
+                    strokeWidth=".85"
+                  />
+                );
+              })}
+            </svg>
+            <span>
+              <Icon name="pulse" size={32} />
+            </span>
+          </div>
+          <h3>Awaiting the first receipt</h3>
+          <p>Run the core benchmark and commit a sealed receipt to join the leaderboard.</p>
+          <Command value={core} />
+        </div>
+      </article>
+      <article className="panel verifier">
+        <div className="panelHead">
+          <h2>
+            <Icon name="scan" size={21} />
+            Receipt verifier
+          </h2>
+          <span className="tag">SHA-256</span>
+        </div>
+        <button className="certificate" onClick={preview}>
+          <span className="engraving">
+            <Seal>
+              <Icon name="shield" size={36} />
+            </Seal>
+          </span>
+          <span className="btn">
+            Preview certificate <Icon name="arrow" size={17} />
+          </span>
+        </button>
+      </article>
+    </section>
+  );
+}
+
+export function App() {
+  const [light, setLight] = useState(false);
+  const [menu, setMenu] = useState(false);
+  const [method, setMethod] = useState(false);
+  const [modal, setModal] = useState<"run" | "submit" | "verify" | ReceiptRow | null>(null);
+  useEffect(() => {
+    const update = () =>
+      setMethod(
+        document.getElementById("methodology")!.getBoundingClientRect().top < innerHeight * 0.45 ||
+          (window.scrollY + innerHeight >= document.documentElement.scrollHeight - 1 && window.scrollY > 0),
+      );
+    update();
+    window.addEventListener("scroll", update);
+    return () => window.removeEventListener("scroll", update);
+  }, []);
+  const preview = () => setModal("verify");
+  const close = () => setModal(null);
+  return (
+    <div className={light ? "app light" : "app"} id="top">
+      <header>
+        <div className="wrap topbar">
+          <a className="brand" href="#top" onClick={() => setMenu(false)}>
+            <Seal />
+            truetok
+          </a>
+          <nav className={menu ? "open" : ""} onClick={() => setMenu(false)}>
+            <a className={!method ? "active" : ""} href="#leaderboard">
+              <Icon name="chart" size={16} />
+              Leaderboard
+            </a>
+            <a className={method ? "active" : ""} href="#methodology">
+              <Icon name="layers" size={17} />
+              Methodology
+            </a>
+            <button onClick={preview}>
+              <Icon name="scan" size={17} />
+              Verify receipt
+            </button>
+          </nav>
+          <a className="github" href={repo} target="_blank" rel="noreferrer" aria-label="GitHub">
+            <Icon name="github" size={19} />
+            <span>GitHub</span>
+            <Icon name="external" size={14} />
+          </a>
+          <button
+            className="iconBtn theme"
+            aria-label={light ? "Dark mode" : "Light mode"}
+            onClick={() => setLight(!light)}
+          >
+            <Icon name={light ? "moon" : "sun"} size={19} />
+          </button>
+          <button
+            className="iconBtn menu"
+            aria-expanded={menu}
+            aria-label="Navigation"
+            onClick={() => setMenu(!menu)}
+          >
+            <Icon name={menu ? "close" : "menu"} />
+          </button>
         </div>
       </header>
-
-      {/* CALIBRATION FILTER STRIP */}
-      <section className="cal-strip">
-        <div className="cal-group">
-          <span className="cal-label">Cohort</span>
-          <select className="cal-select" value={gpuFilter} onChange={(e) => setGpuFilter(e.target.value)}>
-            {gpus.map((g) => (
-              <option key={g} value={g}>{g === "ALL" ? "All GPUs" : g}</option>
-            ))}
-          </select>
-          <input
-            className="cal-input"
-            placeholder="Filter engine, quant, drafter..."
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-          />
-          <label className="cal-toggle">
-            <input
-              type="checkbox"
-              checked={onlyConforming}
-              onChange={(e) => setOnlyConforming(e.target.checked)}
-            />
-            Conforming only
-          </label>
-        </div>
-        <div className="cal-group">
-          <span className="sub-code">Click any row to inspect SHA-256 certificate</span>
-        </div>
-      </section>
-
-      {allRows.length === 0 ? (
-        <div className="empty-state">
-          <div style={{ fontFamily: "var(--font-display)", fontSize: 20, fontWeight: 700, marginBottom: 8 }}>
-            Calibration Chamber Armed — Awaiting First Verified Receipts
-          </div>
-          <p style={{ color: "var(--ink-muted)", maxWidth: 620, margin: "0 auto 16px", fontSize: 13.5 }}>
-            No synthetic placeholder rows are ever displayed on truetok. Run <code>truetok eval --tier core</code> on real hardware and commit the sealed <code>receipt.json</code> into <code>receipts/</code>.
-          </p>
-          <div className="cmd-box" style={{ maxWidth: 680, margin: "0 auto", textAlign: "left" }}>
-            {`truetok eval --url http://127.0.0.1:8080/v1 --model qwen4-35b-a3b --engine qwen4_fast --tier core --out receipts/rtx3090_qwen4_fast.json`}
+      <main onClick={() => setMenu(false)}>
+        <div className="hero">
+          <div className="instrument" />
+          <div className="wrap intro">
+            <div className="eyebrow">
+              <i />
+              Local LLM benchmarks <b /> Protocol v2.0
+            </div>
+            <h1>
+              Real quality. <span>Real throughput.</span>
+              <br />
+              <em>Reproducible proof.</em>
+            </h1>
+            <div className="actions">
+              <button className="btn primary" onClick={() => setModal("run")}>
+                <Icon name="terminal" />
+                Run benchmark
+              </button>
+              <button className="btn" onClick={() => setModal("submit")}>
+                Submit receipt <Icon name="external" size={16} />
+              </button>
+            </div>
+            <div className="ruler" aria-hidden="true" />
           </div>
         </div>
-      ) : (
-        <>
-          {/* 01 + 02 INSTRUMENTATION ROW */}
-          <section className="viz-grid">
-            <ParetoChart
-              rows={filtered}
-              selectedId={selectedRow?.id ?? null}
-              onSelect={(r) => setSelectedId(r.id)}
-            />
-            <MultiThreadScales row={selectedRow} />
-          </section>
-
-          {/* 03 VERIFIED LEADERBOARD TABLE */}
-          <section className="panel">
-            <div className="panel-head">
-              <div className="panel-title">
-                <span className="sec-num">03</span> Verified Engine &amp; Kernel Leaderboard ({filtered.length})
-              </div>
-              <span className="sub-code">Sorted by {sortKey} ({sortAsc ? "asc" : "desc"})</span>
-            </div>
-            <div className="table-wrap">
-              <table className="board">
-                <thead>
-                  <tr>
-                    <th>#</th>
-                    <th>Engine / Build</th>
-                    <th>GPU</th>
-                    <th>Model / Quant</th>
-                    <th>Badges</th>
-                    <th className="r" onClick={() => toggleSort("qualityPct")}>Quality %</th>
-                    <th className="r" onClick={() => toggleSort("agenticPct")}>Agentic</th>
-                    <th className="r" onClick={() => toggleSort("humanevalPct")}>HE+</th>
-                    <th className="r" onClick={() => toggleSort("bfclPct")}>BFCL</th>
-                    <th className="r" onClick={() => toggleSort("rulerPct")}>RULER</th>
-                    <th className="r" onClick={() => toggleSort("reasoningPct")}>Math/GPQA</th>
-                    <th className="r" onClick={() => toggleSort("soloTps")}>Solo tok/s</th>
-                    <th className="r" onClick={() => toggleSort("warmTtftMs")}>Warm TTFT</th>
-                    <th className="r" onClick={() => toggleSort("c4AggTps")}>MT C=4</th>
-                    <th className="r" onClick={() => toggleSort("peakVramMib")}>Peak VRAM</th>
-                    <th className="r" onClick={() => toggleSort("tpsPerWatt")}>tok/s/W</th>
-                    <th>Proof</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {filtered.map((r, i) => {
-                    const sel = selectedRow?.id === r.id;
-                    return (
-                      <tr
-                        key={r.id}
-                        className={sel ? "selected" : ""}
-                        onClick={() => {
-                          setSelectedId(r.id);
-                          setDrawerRow(r);
-                        }}
-                      >
-                        <td className="num">
-                          <span className="idx-pip" />
-                          {String(i + 1).padStart(2, "0")}
-                        </td>
-                        <td>
-                          <div className="engine-name">{r.engine}</div>
-                          <div className="sub-code">{r.engineVersion} · {r.drafter}</div>
-                        </td>
-                        <td className="sub-code">{r.gpu}</td>
-                        <td>
-                          <div className="sub-code" style={{ color: "var(--ink)" }}>{r.model}</div>
-                          <div className="sub-code">{r.quant} · kv:{r.kvDtype}</div>
-                        </td>
-                        <td>
-                          {r.badges.slice(0, 3).map((b) => (
-                            <span
-                              key={b}
-                              className={`badge ${b === "LOSSY-SPEC" || b === "CACHE-TAINTED" || b === "QUALITY-WARN" ? "bad" : "ok"}`}
-                            >
-                              {b}
-                            </span>
-                          ))}
-                        </td>
-                        <td className="r num" style={{ fontWeight: 700 }}>{p(r.qualityPct)}</td>
-                        <td className="r num">{p(r.agenticPct)}</td>
-                        <td className="r num">{p(r.humanevalPct)}</td>
-                        <td className="r num">{p(r.bfclPct)}</td>
-                        <td className="r num">{p(r.rulerPct)}</td>
-                        <td className="r num">{p(r.reasoningPct)}</td>
-                        <td className="r num" style={{ fontWeight: 600 }}>{n(r.soloTps, 1)}</td>
-                        <td className="r num">{r.warmTtftMs !== null ? `${r.warmTtftMs.toFixed(0)}ms` : "—"}</td>
-                        <td className="r num">
-                          {r.c4AggTps ? `${r.c4AggTps.toFixed(0)}${r.c4ScalingX ? ` (${r.c4ScalingX}×)` : ""}` : "—"}
-                        </td>
-                        <td className="r num">
-                          {r.peakVramMib > 0 ? `${(r.peakVramMib / 1024).toFixed(1)}G` : "—"}
-                        </td>
-                        <td className="r num">{n(r.tpsPerWatt, 2)}</td>
-                        <td>
-                          <span className="sha-chip">{r.receiptSha256.slice(0, 8)}</span>
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
-          </section>
-        </>
-      )}
-
-      <ReceiptDrawer row={drawerRow} onClose={() => setDrawerRow(null)} />
+        <div className="wrap content" id="leaderboard">
+          {allRows.length ? (
+            <Dashboard rows={allRows} inspect={setModal} />
+          ) : (
+            <Calibration preview={preview} />
+          )}
+          <Methodology />
+        </div>
+      </main>
+      <footer className="wrap">
+        <span>truetok · Protocol v2.0</span>
+        <a href={repo + "/blob/main/PROTOCOL.md"} target="_blank" rel="noreferrer">
+          Protocol specification <Icon name="external" size={14} />
+        </a>
+      </footer>
+      {modal &&
+        (modal === "run" || modal === "submit" ? (
+          <Setup submit={modal === "submit"} close={close} />
+        ) : (
+          <ReceiptDrawer row={modal === "verify" ? null : modal} close={close} />
+        ))}
     </div>
   );
-};
+}

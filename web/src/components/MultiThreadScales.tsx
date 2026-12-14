@@ -1,90 +1,55 @@
-import React from "react";
 import type { ReceiptRow } from "../types";
+import { fmt } from "../metrics";
+import { Icon } from "./UI";
 
-interface Props {
-  row: ReceiptRow | null;
-}
-
-export const MultiThreadScales: React.FC<Props> = ({ row }) => {
-  if (!row) {
-    return (
-      <div className="panel">
-        <div className="panel-head">
-          <div className="panel-title">
-            <span className="sec-num">02</span> Multi-Thread Precision Scales
-          </div>
-        </div>
-        <div className="panel-body" style={{ fontFamily: "var(--font-mono)", fontSize: 12, color: "var(--ink-muted)" }}>
-          Select any receipt row to inspect Solo, C=4, and C=8 scaling against ideal linear throughput.
-        </div>
-      </div>
-    );
-  }
-
-  const c1 = row.c1AggTps ?? row.soloTps ?? 0;
-  const c4 = row.c4AggTps ?? 0;
-  const c8 = row.c8AggTps ?? 0;
-  const maxRef = Math.max(c1 * 4, c4, c8, 1);
-
+export function MultiThreadScales({ row, inspect }: { row: ReceiptRow; inspect: () => void }) {
+  const c1 = row.c1AggTps;
   const scales = [
-    { label: "SOLO (C=1)", val: c1, ideal: c1, mult: c1 > 0 ? "1.00×" : "—" },
-    { label: "CONCURRENT (C=4)", val: c4, ideal: c1 * 4, mult: row.c4ScalingX ? `${row.c4ScalingX}×` : "—" },
-    { label: "CONCURRENT (C=8)", val: c8, ideal: c1 * 8, mult: row.c8ScalingX ? `${row.c8ScalingX}×` : "—" },
+    { c: 1, val: c1, ratio: c1 && c1 > 0 ? 1 : null },
+    { c: 4, val: row.c4AggTps, ratio: row.c4ScalingX },
+    { c: 8, val: row.c8AggTps, ratio: row.c8ScalingX },
   ];
-
+  const max = Math.max((c1 ?? 0) * 8, ...scales.map((s) => s.val ?? 0)) || 1;
   return (
-    <div className="panel">
-      <div className="panel-head">
-        <div className="panel-title">
-          <span className="sec-num">02</span> Multi-Thread Precision Scales
-        </div>
-        <span className="sub-code">{row.engine} · {row.quant}</span>
+    <article className="panel scales">
+      <div className="panelHead">
+        <h2>
+          <Icon name="layers" size={20} />
+          Multi-Thread scaling
+        </h2>
       </div>
-      <div className="panel-body">
-        {scales.map((s) => {
-          const pct = Math.min(100, (s.val / maxRef) * 100);
-          const idealPct = Math.min(100, (s.ideal / maxRef) * 100);
-          return (
-            <div className="scale-row" key={s.label}>
-              <div className="scale-head">
-                <span>{s.label}</span>
-                <span>
-                  <strong>{s.val > 0 ? `${s.val.toFixed(1)} tok/s` : "—"}</strong>{" "}
-                  <span style={{ color: "var(--ink-muted)" }}>({s.mult})</span>
-                </span>
-              </div>
-              <div className="scale-track">
-                {s.ideal > 0 && <div className="scale-ideal" style={{ width: `${idealPct}%` }} />}
-                {s.val > 0 && <div className="scale-fill" style={{ width: `${pct}%` }} />}
-                {s.val > 0 && <div className="scale-index" style={{ left: `calc(${pct}% - 1.5px)` }} />}
-              </div>
+      <div className="scaleBody">
+        <button className="proofLink" onClick={inspect}>
+          {row.engine} <Icon name="arrow" size={16} />
+        </button>
+        {scales.map(({ c, val, ratio }) => (
+          <div key={c}>
+            <div className="scaleLabel">
+              {c === 1 && "Solo "}C={c}
+              <span>
+                {fmt(val)}
+                {val !== null && " tok/s"}
+              </span>
+              <b>
+                {fmt(ratio, 2)}
+                {ratio !== null && "×"}
+              </b>
             </div>
-          );
-        })}
-
-        <div className="kv-grid" style={{ marginTop: 14, marginBottom: 0 }}>
-          <div className="kv-card">
-            <div className="k">Warm Next-Turn TTFT</div>
-            <div className="v">{row.warmTtftMs !== null ? `${row.warmTtftMs.toFixed(1)} ms` : "—"}</div>
-          </div>
-          <div className="kv-card">
-            <div className="k">Cold Prefill</div>
-            <div className="v">{row.coldPrefillTps !== null ? `${row.coldPrefillTps.toFixed(0)} tok/s` : "—"}</div>
-          </div>
-          <div className="kv-card">
-            <div className="k">Peak VRAM / Limit</div>
-            <div className="v">
-              {row.peakVramMib > 0 ? `${(row.peakVramMib / 1024).toFixed(2)} GiB` : "—"}
+            <div className="track">
+              {c1 !== null && c1 > 0 && (
+                <div className="ideal" style={{ width: ((c1 * c) / max) * 100 + "%" }} />
+              )}
+              {val !== null && val > 0 && (
+                <div className="actual" style={{ width: (val / max) * 100 + "%" }} />
+              )}
             </div>
           </div>
-          <div className="kv-card">
-            <div className="k">Efficiency</div>
-            <div className="v">
-              {row.tpsPerWatt !== null ? `${row.tpsPerWatt.toFixed(2)} tok/s/W` : "—"}
-            </div>
-          </div>
+        ))}
+        <div className="legend">
+          <span>Measured</span>
+          <span>Ideal linear</span>
         </div>
       </div>
-    </div>
+    </article>
   );
-};
+}
