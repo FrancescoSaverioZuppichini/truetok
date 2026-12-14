@@ -27,6 +27,7 @@ const marks: Record<string, string> = {
   vllm: "M1 4h6l5 11-3 7zm9 0h5l-2.5 6zm7 0h6l-8 18h-4z",
   sglang: "M7 3h16l-3 4H9l-2 3h14l-6 11H1l3-4h9l2-3H1z",
   exllamav3: "M2 3h6l4 6 4-6h6l-7 9 7 9h-6l-4-6-4 6H2l7-9z",
+  "claude haiku 5.5": "M12 2l2.4 7.2L22 12l-7.6 2.8L12 22l-2.4-7.2L2 12l7.6-2.8z",
 };
 
 // Tasteful brand icon tints live strictly inside each small app-icon tile.
@@ -43,6 +44,7 @@ const brandTints: Record<string, string> = {
   vllm: "#60A5FA",
   sglang: "#FDBA74",
   exllamav3: "#818CF8",
+  "claude haiku 5.5": "#F59E0B",
 };
 
 export function EngineLogo({ row, size = 22 }: { row: ReceiptRow; size?: number }) {

@@ -44,6 +44,8 @@ export interface ReceiptRow {
   peakVramMib: number;
   meanPowerW: number;
   tpsPerWatt: number | null;
+  totalTokens: number | null;
+  runTimeSec: number | null;
   swapDeltaMib: number;
   loopCount: number;
   emptyAnswerCount: number;

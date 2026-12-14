@@ -191,8 +191,10 @@ class TelemetryMonitor:
         powers = [s["power_w"] for s in self.samples if s["power_w"] > 0.0]
         rams = [s["ram_used_mib"] for s in self.samples]
         swaps = [s["swap_used_mib"] for s in self.samples]
+        duration_s = round(max(0.0, self.samples[-1]["ts"] - self.samples[0]["ts"]), 2) if len(self.samples) >= 2 else 0.0
         return {
             "sample_count": len(self.samples),
+            "duration_s": duration_s,
             "loaded_vram_mib": round(self._start_vram_mib, 1),
             "peak_vram_mib": round(max(vrams), 1),
             "peak_ram_used_mib": round(max(rams), 1),

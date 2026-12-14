@@ -64,18 +64,6 @@ function Header({
         </div>
       </div>
       <div className="scope">
-        <div role="group" aria-label="GPU" className="gpus">
-          <Icon name="gpu" size={16} />
-          {gpus.map((name) => {
-            const count = allRows.filter((r) => r.gpu === name).length;
-            return (
-              <button key={name} title={name} aria-pressed={gpu === name} onClick={() => chooseGpu(name)}>
-                {name.replace(/^NVIDIA (GeForce )?/, "")}
-                {count === 0 && <span style={{ opacity: 0.55, marginLeft: 5, fontSize: "0.85em" }}>soon</span>}
-              </button>
-            );
-          })}
-        </div>
         {scopeSource.length > 0 && (
           <>
             <span>
@@ -93,6 +81,37 @@ function Header({
         <a className="methodLink" href="#methodology">
           Methodology <span>↓</span>
         </a>
+      </div>
+      <div role="tablist" aria-label="Target GPU" className="gpuBar">
+        {gpus.map((name) => {
+          const matched = allRows.filter((r) => r.gpu === name);
+          const count = matched.length;
+          const vramGb =
+            matched[0]?.vramTotalMib
+              ? Math.round(matched[0].vramTotalMib / 1024)
+              : name.includes("5090")
+                ? 32
+                : name.includes("3090") || name.includes("4090")
+                  ? 24
+                  : null;
+          return (
+            <button
+              key={name}
+              role="tab"
+              aria-selected={gpu === name}
+              className="gpuTab"
+              title={name}
+              onClick={() => chooseGpu(name)}
+            >
+              <Icon name="gpu" size={18} />
+              <strong>{name.replace(/^NVIDIA (GeForce )?/, "")}</strong>
+              {vramGb && <span className="gpuVram">{vramGb} GB</span>}
+              <span className={`gpuBadge${count === 0 ? " queued" : ""}`}>
+                {count > 0 ? `${count} engine${count === 1 ? "" : "s"}` : "Queued"}
+              </span>
+            </button>
+          );
+        })}
       </div>
     </header>
   );

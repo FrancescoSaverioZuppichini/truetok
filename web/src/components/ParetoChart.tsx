@@ -117,10 +117,19 @@ function layout(dots: Dot[], edge: Dot[], width: number, height: number, compact
   });
 }
 
+const cloudRef: Partial<Record<Axis, { label: string; score: number }>> = {
+  soloTps: { label: "Claude Haiku 5.5 (Cloud · 91.5%*)", score: 91.48 },
+  c4AggTps: { label: "Claude Haiku 5.5 (Cloud · 91.5%*)", score: 91.48 },
+  tpsPerWatt: { label: "Claude Haiku 5.5 (Cloud · 79.2%)", score: 79.25 },
+};
+
 function geometry(pts: Dot[], axis: Axis, width: number) {
   const compact = width < 530;
-  const yMin = Math.max(0, Math.floor(Math.min(...pts.map((p) => p.y)) - 1.4));
-  const yMax = Math.ceil(Math.max(...pts.map((p) => p.y)) + 1.4);
+  const ref = cloudRef[axis];
+  const ys = pts.map((p) => p.y);
+  if (ref) ys.push(ref.score);
+  const yMin = Math.max(0, Math.floor(Math.min(...ys) - 1.4));
+  const yMax = Math.min(100, Math.ceil(Math.max(...ys) + 1.4));
   const xMax = niceCeil(Math.max(...pts.map((p) => p.x)) * 1.1);
   const sx = (x: number) => width * (lower(axis) ? 1 - x / xMax : x / xMax);
   let height = compact ? Math.max(294, pts.length * 32) : 304;
@@ -219,6 +228,28 @@ function Diagram({ pts, selected, select, active, highlight, axis }: DiagramProp
           );
         })}
         <path d={`M0 ${my}h${width} M${mx} 0v${height}`} stroke="var(--muted)" strokeDasharray="4 5" />
+        {cloudRef[axis] && (
+          <g className="cloudRef">
+            <line
+              x1={0}
+              x2={width}
+              y1={sy(cloudRef[axis]!.score)}
+              y2={sy(cloudRef[axis]!.score)}
+              stroke="#F59E0B"
+              strokeWidth="1.25"
+              strokeDasharray="5 5"
+              opacity="0.72"
+            />
+            <text
+              x={10}
+              y={sy(cloudRef[axis]!.score) + 14}
+              fill="#FBBF24"
+              style={{ fontSize: 10.5, fontFamily: "var(--mono)" }}
+            >
+              {cloudRef[axis]!.label}
+            </text>
+          </g>
+        )}
         <polyline points={line} className="frontier" fill="none" strokeWidth="1.5" strokeDasharray="6 5" />
         {dots.map(({ row, x, y }, i) => {
           const box = labels[i];
@@ -306,6 +337,14 @@ export function ParetoChart(props: ChartProps) {
           Pareto frontier
         </span>
         <span className="legend medians">Medians</span>
+        {cloudRef[axis] && (
+          <span
+            className="legend cloudLegend"
+            title="Closed cloud API anchor measured on 4 text suites (HE+ 96.7%, RULER 100%, Math/GPQA 90.0%, Everyday 79.2%)"
+          >
+            Haiku 5.5 ref
+          </span>
+        )}
         <div className="modes" role="group" aria-label="Quadrant presets">
           {(Object.keys(presets) as Axis[]).map((k) => (
             <button

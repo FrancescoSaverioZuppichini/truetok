@@ -11,20 +11,34 @@ const overview: Column[] = [
   { key: "soloTps", name: "Solo tok/s" },
   { key: "c4AggTps", name: "C=4 tok/s" },
   { key: "warmTtftMs", name: "Warm TTFT" },
+  { key: "totalTokens", name: "Tokens" },
+  { key: "runTimeSec", name: "Run time" },
   { key: "peakVramMib", name: "VRAM" },
   { key: "tpsPerWatt", name: "tok/s/W" },
 ];
 const breakdown: Column[] = suites.map(({ key, label }) => ({ key, name: label }));
 const hardware: Column[] = [
+  { key: "totalTokens", name: "Tokens" },
+  { key: "runTimeSec", name: "Run time" },
   { key: "c4ScalingX", name: "C=4 scale" },
   { key: "kvDtype", name: "KV" },
   { key: "drafter", name: "Drafter" },
   { key: "coldPrefillTps", name: "Cold tok/s" },
   { key: "peakVramMib", name: "Peak VRAM" },
   { key: "meanPowerW", name: "Mean Power" },
-  { key: "emptyAnswerCount", name: "Empty answers" },
+  { key: "emptyAnswerCount", name: "Empty" },
   { key: "proof", name: "SHA-256" },
 ];
+
+const haikuRef: Partial<Record<Column["key"], string>> = {
+  qualityPct: "91.5%*",
+  humanevalPct: "96.7%",
+  rulerPct: "100%",
+  reasoningPct: "90.0%",
+  everydayPct: "79.2%",
+  kvDtype: "cloud",
+  drafter: "cloud",
+};
 const views = { Overview: overview, "7-Suite Breakdown": breakdown, "Hardware & Telemetry": hardware };
 type View = keyof typeof views;
 const isMetric = (key: Column["key"]): key is Metric => !["kvDtype", "drafter", "proof"].includes(key);
@@ -121,6 +135,9 @@ function Measurement({
 }) {
   const value = metric(row, field);
   if (value === null) return <span className="missing">—</span>;
+  if (field === "totalTokens") {
+    return <span className="measurement second">{formatMetric(field, value)}</span>;
+  }
   const { max, worst, ranks } = column;
   const rank = ranks.get(value)!;
   const tier =
@@ -329,6 +346,30 @@ export function Leaderboard({ rows, active, highlight, inspect, pins, setPins, f
                   </tr>
                 );
               })}
+              <tr
+                className="cloudRow"
+                title="Cloud API reference measured via claude -p on 4 text suites (HE+ 96.7%, RULER 100%, MATH/GPQA 90.0%, Everyday 79.2%). Agentic & BFCL omitted (no native OpenAI tool schema)."
+              >
+                <td>
+                  <div className="rank">
+                    <span className="cloudTag">REF</span>
+                  </div>
+                </td>
+                <td>
+                  <div className="engine">
+                    <EngineLogo row={{ engine: "Claude Haiku 5.5", logoUrl: "" } as ReceiptRow} size={24} />
+                    <span>
+                      <strong>Claude Haiku 5.5</strong>
+                      <small>Anthropic Cloud API · 4-suite text avg*</small>
+                    </span>
+                  </div>
+                </td>
+                {columns.map(({ key, name }) => (
+                  <td key={key} data-label={name} className={key === "proof" ? "proofCell" : undefined}>
+                    <span className={haikuRef[key] ? "cloudVal" : "missing"}>{haikuRef[key] ?? "—"}</span>
+                  </td>
+                ))}
+              </tr>
             </tbody>
           </table>
         ) : (

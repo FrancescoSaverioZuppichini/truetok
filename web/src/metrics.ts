@@ -7,6 +7,8 @@ export type Metric =
   | "coldPrefillTps"
   | "meanPowerW"
   | "emptyAnswerCount"
+  | "totalTokens"
+  | "runTimeSec"
   | "qualityPct"
   | "peakVramMib"
   | "c8AggTps"
@@ -18,7 +20,7 @@ export type Metric =
   | "everydayPct";
 
 export const lower = (key: Metric) =>
-  ["warmTtftMs", "peakVramMib", "meanPowerW", "emptyAnswerCount"].includes(key);
+  ["warmTtftMs", "peakVramMib", "meanPowerW", "emptyAnswerCount", "runTimeSec"].includes(key);
 export const fmt = (v: number | null, digits = 1) => (v === null ? "—" : v.toFixed(digits));
 
 const integer = new Intl.NumberFormat("en-US", { maximumFractionDigits: 0 });
@@ -36,6 +38,14 @@ export function formatMetric(key: Metric, value: number | null) {
       return value.toFixed(2);
     case "c4ScalingX":
       return value.toFixed(2) + "×";
+    case "totalTokens":
+      return value >= 1000 ? Math.round(value / 1000) + "k" : integer.format(value);
+    case "runTimeSec": {
+      const s = Math.round(value);
+      const m = Math.floor(s / 60);
+      const rem = s % 60;
+      return m > 0 ? `${m}m ${String(rem).padStart(2, "0")}s` : `${s}s`;
+    }
     default:
       return integer.format(value);
   }

@@ -111,6 +111,24 @@ export function loadReceipts(): ReceiptRow[] {
       0
     );
 
+    let recordedTokens = 0;
+    for (const tr of [ag, he, bf, ru, re, ev, mt, t0q]) {
+      const items = [
+        ...(Array.isArray(tr.tasks) ? tr.tasks : []),
+        ...(Array.isArray(tr.levels) ? tr.levels : []),
+      ];
+      for (const it of items) {
+        if (!it || typeof it !== "object") continue;
+        const o = it as Record<string, unknown>;
+        recordedTokens +=
+          (num(o.total_output_tokens) ?? num(o.completion_tokens) ?? num(o.tokens) ?? 0) +
+          (num(o.prompt_tokens) ?? 0);
+      }
+    }
+    const totalTokens = recordedTokens > 0 ? Math.round(recordedTokens) : null;
+    const rawDuration = num(g(rec, "telemetry", "duration_s"));
+    const runTimeSec = rawDuration !== null && rawDuration > 0 ? rawDuration : null;
+
     const sha = String(rec.receipt_sha256 ?? "");
     const engine = String(g(rec, "engine", "name") ?? "unknown");
     const model = String(g(rec, "model", "name") ?? "unknown");
@@ -171,6 +189,8 @@ export function loadReceipts(): ReceiptRow[] {
       peakVramMib: num(g(rec, "telemetry", "peak_vram_mib")) ?? 0,
       meanPowerW,
       tpsPerWatt,
+      totalTokens,
+      runTimeSec,
       swapDeltaMib: num(g(rec, "telemetry", "swap_delta_mib")) ?? 0,
       loopCount,
       emptyAnswerCount,

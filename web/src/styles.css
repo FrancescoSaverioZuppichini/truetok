@@ -326,13 +326,97 @@ h1 {
   overflow-wrap: anywhere;
 }
 .scope > :nth-child(2)::before,
-.scope > :nth-child(4)::before {
+.scope > :nth-child(3)::before {
   content: "";
   width: 3px;
   height: 3px;
   background: var(--muted);
   border-radius: 50%;
   margin-right: 14px;
+}
+.gpuBar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 16px;
+}
+.gpuTab {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 16px;
+  border-radius: 11px;
+  border: 1px solid var(--border);
+  background: color-mix(in srgb, var(--paper) 88%, transparent);
+  color: var(--secondary);
+  font-size: 14px;
+  font-weight: 500;
+  transition: border-color 0.15s, background-color 0.15s, color 0.15s, box-shadow 0.15s;
+}
+.gpuTab strong {
+  color: var(--text);
+  font-weight: 600;
+  letter-spacing: -0.25px;
+}
+.gpuTab:hover {
+  border-color: var(--line);
+  background: var(--surface);
+}
+.gpuTab[aria-selected="true"] {
+  background: color-mix(in srgb, var(--sky) 14%, var(--surface));
+  border-color: color-mix(in srgb, var(--sky) 46%, transparent);
+  color: var(--skyInk);
+  box-shadow: 0 4px 18px -6px rgba(56, 189, 248, 0.35);
+}
+.gpuTab[aria-selected="true"] strong {
+  color: #fff;
+}
+.app.light .gpuTab[aria-selected="true"] strong {
+  color: var(--skyInk);
+}
+.gpuVram {
+  font: 12px var(--mono);
+  color: var(--secondary);
+}
+.gpuBadge {
+  font: 11px var(--mono);
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+  color: var(--accentInk);
+  border: 1px solid color-mix(in srgb, var(--accent) 28%, transparent);
+}
+.gpuBadge.queued {
+  background: color-mix(in srgb, var(--muted) 16%, transparent);
+  color: var(--secondary);
+  border-color: var(--border);
+}
+.legend.cloudLegend::before {
+  border-color: #f59e0b;
+  border-width: 1.5px;
+}
+.cloudRow {
+  cursor: default !important;
+  background: color-mix(in srgb, #f59e0b 4%, transparent);
+}
+.cloudRow:hover {
+  background: color-mix(in srgb, #f59e0b 6%, transparent) !important;
+}
+.cloudRow td {
+  border-top: 1px dashed color-mix(in srgb, #f59e0b 32%, var(--border));
+}
+.cloudTag {
+  font: 10px var(--mono);
+  letter-spacing: 0.06em;
+  color: #fbbf24;
+  background: rgba(245, 158, 11, 0.14);
+  border: 1px solid rgba(245, 158, 11, 0.32);
+  padding: 2px 6px;
+  border-radius: 5px;
+}
+.cloudVal {
+  color: #fbbf24;
+  font-weight: 600;
 }
 .gpus {
   flex-wrap: wrap;
