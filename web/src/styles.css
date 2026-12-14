@@ -338,6 +338,14 @@ h2 {
 .btn.primary:active {
   transform: translateY(1px);
 }
+.btn.shareX {
+  color: var(--text);
+  border-color: color-mix(in srgb, var(--text) 16%, transparent);
+}
+.btn.shareX:hover {
+  background: color-mix(in srgb, var(--raised) 85%, var(--text));
+  border-color: color-mix(in srgb, var(--text) 32%, transparent);
+}
 
 /* ---------- Surfaces ---------- */
 .panel,
@@ -1936,12 +1944,14 @@ dd {
     gap: 4px;
   }
   .tools .iconBtn,
-  .tools .run {
+  .tools .run,
+  .tools .shareX {
     width: 34px;
     height: 34px;
     padding: 0;
   }
-  .tools .run span {
+  .tools .run span,
+  .tools .shareX span {
     display: none;
   }
   .tools .btn {
@@ -2162,7 +2172,8 @@ dd {
     gap: 1px;
   }
   .tools .iconBtn,
-  .tools .run {
+  .tools .run,
+  .tools .shareX {
     width: 30px;
   }
   .chartHead,

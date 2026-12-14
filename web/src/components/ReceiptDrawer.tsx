@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import type { ReceiptRow } from "../types";
 import { fmt, formatMetric, metric } from "../metrics";
 import { original, validDigest, verify } from "../proof";
-import { Command, Copy, Icon, Modal } from "./UI";
+import { Command, Copy, Icon, Modal, siteUrl, xIntentUrl } from "./UI";
 import { EngineLogo } from "./Engines";
 import { suites } from "./Methodology";
 
@@ -40,11 +40,29 @@ function Digest({ digest }: { digest: string }) {
   );
 }
 
+function buildEngineTweet(row: ReceiptRow) {
+  const shortGpu = row.gpu.replace(/^NVIDIA (GeForce )?/, "");
+  const slug = /5090/i.test(row.gpu) ? "5090" : /3090/i.test(row.gpu) ? "3090" : "5090";
+  const parts = [
+    row.qualityPct !== null ? `${row.qualityPct.toFixed(1)}% 5-suite Q` : null,
+    row.soloTps !== null ? `${Math.round(row.soloTps)} tok/s solo` : null,
+    row.c4AggTps !== null ? `${Math.round(row.c4AggTps)} tok/s C=4` : null,
+    row.warmTtftMs !== null && row.warmTtftMs < 2000 ? `${Math.round(row.warmTtftMs)}ms warm TTFT` : null,
+    row.peakVramMib > 0 ? `${(row.peakVramMib / 1024).toFixed(1)} GB VRAM` : null,
+  ].filter(Boolean);
+  const text = `${row.engine} (${row.quant}) on ${shortGpu} · ${row.model}:\n${parts.join(" · ")}\n\nSHA-256 sealed receipt on truetok:`;
+  return xIntentUrl(text, `${siteUrl}/?gpu=${slug}`);
+}
+
 function Deployment({ row }: { row: ReceiptRow }) {
+  const tweetHref = buildEngineTweet(row);
   return (
     <section className="deployment">
       <h3>One-line deploy</h3>
       <div className="actions">
+        <a className="btn shareX" href={tweetHref} target="_blank" rel="noreferrer">
+          <Icon name="x" size={15} /> Post on X
+        </a>
         {/^https?:\/\//.test(row.engineRepo) && (
           <a className="btn" href={row.engineRepo} target="_blank" rel="noreferrer">
             <Icon name="github" size={16} /> GitHub <Icon name="external" size={14} />
@@ -170,6 +188,13 @@ function Details({ row }: { row: ReceiptRow }) {
           </dl>
         </section>
       ))}
+      {row.emptyAnswerCount > 0 && (
+        <p className="warn">
+          {row.emptyAnswerCount} prompt{row.emptyAnswerCount === 1 ? "" : "s"} exhausted{" "}
+          <code>max_tokens</code> inside <code>&lt;think&gt;</code> before emitting a final answer (Reasoning
+          / Everyday). Engines with an answer-budget reserve avoid these truncations.
+        </p>
+      )}
       {row.warnings.map((warning, i) => (
         <p key={i} className="warn">
           {warning}

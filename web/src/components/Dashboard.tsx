@@ -1,15 +1,39 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import type { ReceiptRow } from "../types";
 import { Leaderboard } from "./Leaderboard";
 import { ParetoChart } from "./ParetoChart";
 import { suites } from "./Methodology";
-import { Icon, repo } from "./UI";
+import { Icon, repo, siteUrl, xIntentUrl } from "./UI";
 
 interface Props {
   rows: ReceiptRow[];
   inspect: (target: ReceiptRow | "submit" | "run") => void;
   light: boolean;
   toggleTheme: () => void;
+}
+
+function gpuSlug(name: string) {
+  if (/5090/i.test(name)) return "5090";
+  if (/3090/i.test(name)) return "3090";
+  if (/4090/i.test(name)) return "4090";
+  return name.toLowerCase().replace(/[^a-z0-9]+/g, "-");
+}
+
+function buildBoardTweet(gpuName: string, rows: ReceiptRow[]) {
+  const shortGpu = gpuName.replace(/^NVIDIA (GeForce )?/, "");
+  const top = rows.slice(0, 3);
+  const fastest = [...rows].sort((a, b) => (b.soloTps ?? 0) - (a.soloTps ?? 0))[0];
+  const lines = top.map(
+    (r, i) =>
+      `${i + 1}. ${r.engine} — ${(r.qualityPct ?? 0).toFixed(1)}% Q · ${Math.round(r.soloTps ?? 0)} tok/s`,
+  );
+  if (fastest && !top.includes(fastest)) {
+    lines.push(
+      `Fastest: ${fastest.engine} — ${Math.round(fastest.soloTps ?? 0)} tok/s (${(fastest.qualityPct ?? 0).toFixed(1)}% Q)`,
+    );
+  }
+  const text = `${shortGpu} local LLM kernel benchmarks (Qwen4-35B-A3B · ${rows.length} engines · 7 deterministic suites):\n\n${lines.join("\n")}\n\nFull board & SHA-256 receipts:`;
+  return xIntentUrl(text, `${siteUrl}/?gpu=${gpuSlug(gpuName)}`);
 }
 
 function Header({
@@ -28,9 +52,11 @@ function Header({
   chooseGpu: (gpu: string) => void;
 }) {
   const scopeSource = rows.length ? rows : allRows;
-  function scope(get: (r: ReceiptRow) => string) {
-    return [...new Set(scopeSource.map(get))].join(" / ");
-  }
+  const uniqueModels = [...new Set(scopeSource.map((r) => r.model))];
+  const uniqueQuants = [...new Set(scopeSource.map((r) => r.quant))];
+  const quantLabel =
+    uniqueQuants.length > 3 ? `4-bit native (${uniqueQuants.length} formats)` : uniqueQuants.join(" / ");
+  const shareUrl = buildBoardTweet(gpu, scopeSource);
   return (
     <header>
       <div className="topbar">
@@ -48,6 +74,17 @@ function Header({
           <button className="iconBtn" aria-label={light ? "Dark mode" : "Light mode"} onClick={toggleTheme}>
             <Icon name={light ? "moon" : "sun"} size={19} />
           </button>
+          <a
+            className="btn shareX"
+            href={shareUrl}
+            target="_blank"
+            rel="noreferrer"
+            aria-label="Post on X"
+            title="Share this leaderboard on X"
+          >
+            <Icon name="x" size={15} />
+            <span>Post on X</span>
+          </a>
           <button
             className="btn run"
             aria-label="Run locally"
@@ -103,11 +140,11 @@ function Header({
             <>
               <span className="field">
                 <small>Model</small>
-                <b>{scope((r) => r.model)}</b>
+                <b>{uniqueModels.join(" / ")}</b>
               </span>
-              <span className="field">
+              <span className="field" title={uniqueQuants.join(" · ")}>
                 <small>Quant</small>
-                <b>{scope((r) => r.quant)}</b>
+                <b>{quantLabel}</b>
               </span>
             </>
           )}
@@ -128,14 +165,28 @@ export function Dashboard(props: Props) {
   const datasets = [...new Set(rows.map((r) => r.datasetSha256))];
   const [dataset, setDataset] = useState(datasets[0]);
   const [query, setQuery] = useState("");
-  const [gpuFilter, setGpu] = useState("");
   const [only, setOnly] = useState(false);
   const [hover, highlight] = useState<ReceiptRow | null>(null);
   const [selection, setSelection] = useState<ReceiptRow | null>(null);
   const [pins, setPins] = useState<ReceiptRow[]>([]);
   const runs = useMemo(() => rows.filter((r) => r.datasetSha256 === dataset), [rows, dataset]);
-  const gpus = [...new Set([...runs.map((r) => r.gpu), "NVIDIA GeForce RTX 5090"])];
+  const gpus = useMemo(() => {
+    const raw = [...new Set(["NVIDIA GeForce RTX 5090", ...runs.map((r) => r.gpu)])];
+    return raw.filter((g) => runs.some((r) => r.gpu === g) || g.includes("5090"));
+  }, [runs]);
+  const [gpuFilter, setGpu] = useState(() => {
+    if (typeof window === "undefined") return "";
+    const param = new URLSearchParams(window.location.search).get("gpu") ?? "";
+    if (!param) return "";
+    return gpus.find((g) => gpuSlug(g) === param.toLowerCase() || g.toLowerCase().includes(param.toLowerCase())) ?? "";
+  });
   const gpu = gpuFilter || gpus[0];
+  useEffect(() => {
+    if (typeof window === "undefined" || !gpu) return;
+    const url = new URL(window.location.href);
+    url.searchParams.set("gpu", gpuSlug(gpu));
+    window.history.replaceState(null, "", url.toString());
+  }, [gpu]);
   const scoped = useMemo(() => runs.filter((r) => r.gpu === gpu), [runs, gpu]);
   const filtered = useMemo(
     () =>

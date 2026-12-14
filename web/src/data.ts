@@ -133,11 +133,22 @@ export function loadReceipts(): ReceiptRow[] {
     const sha = String(rec.receipt_sha256 ?? "");
     const engine = String(g(rec, "engine", "name") ?? "unknown");
     const rawModel = String(g(rec, "model", "name") ?? "unknown");
-    const model = /qwen4[-_ ]?35b[-_ ]?a3b/i.test(rawModel) ? "Qwen4-35B-A3B" : rawModel;
+    const hfUrlRaw = String(g(rec, "model", "hf_url") ?? "").trim();
+    const launchRaw = String(g(rec, "engine", "launch_cmd") ?? "");
+    const isQwen4Run =
+      /qwen4|radixark_nvfp4/i.test(rawModel) ||
+      /qwen4-35b-a3b/i.test(hfUrlRaw) ||
+      /qwen4-35b-a3b/i.test(launchRaw);
+    const model = isQwen4Run ? "Qwen4-35B-A3B" : rawModel;
+    const rawQuant = String(g(rec, "model", "quant") ?? "unknown");
+    const quant =
+      engine.trim().toLowerCase() === "ollama" && rawModel.toLowerCase() === "qwen4:35b-a3b"
+        ? "Q4_K_M (Ollama)"
+        : rawQuant;
     const defaults = engineDefaults[engine.trim().toLowerCase()];
     const isQwen4 = /\bQwen4-35B-A3B\b/i.test(model);
     // Keep presentation defaults separate from the sealed receipt.
-    const hfUrl = String(g(rec, "model", "hf_url") ?? "").trim();
+    const hfUrl = hfUrlRaw;
     const deployCmd = String(g(rec, "engine", "deploy_cmd") ?? "").trim();
     const engineRepo = String(g(rec, "engine", "repo") ?? "").trim() || defaults?.repo || "";
     const explicitLogo = String(g(rec, "engine", "logo_url") ?? "").trim();
@@ -150,13 +161,13 @@ export function loadReceipts(): ReceiptRow[] {
       logoUrl: explicitLogo,
       hfUrl: hfUrl || (isQwen4 ? defaults?.hfUrl ?? ggufUrl : ""),
       deployCmd: deployCmd || (isQwen4 ? defaults?.deployCmd ?? "" : ""),
-      launchCmd: String(g(rec, "engine", "launch_cmd") ?? ""),
+      launchCmd: launchRaw,
       drafter: String(g(rec, "engine", "drafter") ?? "none"),
       gpu: String(g(rec, "hardware", "gpu_name") ?? "unknown"),
       vramTotalMib: num(g(rec, "hardware", "vram_total_mib")) ?? 0,
       powerLimitW: num(g(rec, "hardware", "power_limit_w")) ?? 0,
       model,
-      quant: String(g(rec, "model", "quant") ?? "unknown"),
+      quant,
       kvDtype: String(g(rec, "model", "kv_dtype") ?? "unknown"),
       profile: String(rec.profile ?? "default"),
       protocolVersion: String(rec.protocol_version ?? "2.0.0"),

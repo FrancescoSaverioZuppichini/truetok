@@ -177,7 +177,7 @@ const rules = [
   ],
   [
     "Answer audit",
-    "Count repetitive loops and empty answers, including runs that exhaust the token budget while thinking.",
+    "Count repetitive loops and empty answers. Reasoning and Everyday cap output at 1,536–2,048 tokens to reflect latency-bounded serving; engines without a thinking-budget reserve may exhaust the budget inside <think> and score lower on those suites.",
   ],
   [
     "SHA-256 seal",
