@@ -9,9 +9,9 @@ import { Icon, Seal, repo } from "./components/UI";
 
 const allRows = loadReceipts();
 
-function Calibration({ preview }: { preview: () => void }) {
+function Calibration() {
   return (
-    <section className="calibration">
+    <section className="calibration" style={{ gridTemplateColumns: "1fr" }}>
       <article className="panel">
         <div className="panelHead">
           <h2>
@@ -68,25 +68,6 @@ function Calibration({ preview }: { preview: () => void }) {
           </a>
         </div>
       </article>
-      <article className="panel verifier">
-        <div className="panelHead">
-          <h2>
-            <Icon name="scan" size={21} />
-            Receipt verifier
-          </h2>
-          <span className="tag">SHA-256</span>
-        </div>
-        <button className="certificate" onClick={preview}>
-          <span className="engraving">
-            <Seal>
-              <Icon name="shield" size={36} />
-            </Seal>
-          </span>
-          <span className="btn">
-            Verify a local receipt <Icon name="arrow" size={17} />
-          </span>
-        </button>
-      </article>
     </section>
   );
 }
@@ -95,7 +76,7 @@ export function App() {
   const [light, setLight] = useState(false);
   const [menu, setMenu] = useState(false);
   const [section, setSection] = useState("leaderboard");
-  const [modal, setModal] = useState<"run" | "verify" | ReceiptRow | null>(null);
+  const [modal, setModal] = useState<"run" | ReceiptRow | null>(null);
   useEffect(() => {
     document
       .querySelector('meta[name="theme-color"]')
@@ -113,7 +94,6 @@ export function App() {
     window.addEventListener("scroll", update);
     return () => window.removeEventListener("scroll", update);
   }, []);
-  const preview = () => setModal("verify");
   const close = () => setModal(null);
   return (
     <div className={light ? "app light" : "app"} id="top">
@@ -132,10 +112,6 @@ export function App() {
               <Icon name="layers" size={17} />
               Methodology
             </a>
-            <button onClick={preview}>
-              <Icon name="scan" size={17} />
-              Verify receipt
-            </button>
             <a className="mobileGithub" href={repo} target="_blank" rel="noreferrer">
               <Icon name="github" size={17} /> GitHub <Icon name="external" size={14} />
             </a>
@@ -198,7 +174,7 @@ export function App() {
           {allRows.length ? (
             <Dashboard rows={allRows} inspect={setModal} />
           ) : (
-            <Calibration preview={preview} />
+            <Calibration />
           )}
           <KernelSubmission />
           <Methodology />
@@ -214,7 +190,7 @@ export function App() {
         (modal === "run" ? (
           <Setup close={close} />
         ) : (
-          <ReceiptDrawer row={modal === "verify" ? null : modal} close={close} />
+          <ReceiptDrawer row={modal} close={close} />
         ))}
     </div>
   );
