@@ -142,14 +142,15 @@ function geometry(pts: Dot[], axis: Axis, width: number) {
   const ys = pts.map((p) => p.y);
   if (ref) ys.push(ref.score);
   const rawMin = Math.max(0, Math.min(...ys) - 1.5);
-  const rawMax = Math.min(100, Math.max(...ys) + 1.2);
+  const rawMax = Math.min(100, Math.max(...ys) + 1.0);
   const rawSpan = Math.max(4, rawMax - rawMin);
-  // Choose a clean even step and even tick count so the crosshair splits 4 equal quadrants cleanly.
-  const yStep = rawSpan <= 6 ? 1 : rawSpan <= 12 ? 2 : rawSpan <= 24 ? 5 : 10;
-  const yMin = Math.max(0, Math.floor(rawMin / yStep) * yStep);
+  // Choose a clean step and even interval count so the 50/50 crosshair splits 4 equal quadrants tightly around the data.
+  const yStep = rawSpan <= 6 ? 1 : rawSpan <= 11 ? 2 : rawSpan <= 20 ? 4 : rawSpan <= 30 ? 5 : 10;
+  let yMin = Math.max(0, Math.floor(rawMin / yStep) * yStep);
   let yMax = Math.min(100, Math.ceil(rawMax / yStep) * yStep);
-  if (Math.round((yMax - yMin) / yStep) % 2 !== 0 && yMax + yStep <= 100) {
-    yMax += yStep;
+  if (Math.round((yMax - yMin) / yStep) % 2 !== 0) {
+    if (yMin - yStep >= 0) yMin -= yStep;
+    else if (yMax + yStep <= 100) yMax += yStep;
   }
   const xMax = niceCeil(Math.max(...pts.map((p) => p.x)) * 1.12);
   const sx = (x: number) => width * (lower(axis) ? 1 - x / xMax : x / xMax);
