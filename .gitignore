@@ -6,3 +6,6 @@ build/
 .pytest_cache/
 .venv/
 *.tmp
+node_modules/
+web/dist/
+.vercel/
