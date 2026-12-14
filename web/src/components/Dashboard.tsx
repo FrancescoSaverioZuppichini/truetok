@@ -160,9 +160,9 @@ export function Dashboard(props: Props) {
       ),
     [scoped, only, query],
   );
-  const selected = selection && filtered.includes(selection) ? selection : null;
-  const select = (row: ReceiptRow) => setSelection(row === selected ? null : row);
-  const active = hover && filtered.includes(hover) ? hover : selected;
+  const selected = null;
+  const select = (row: ReceiptRow) => inspect(row);
+  const active = hover && filtered.includes(hover) ? hover : null;
   const charts = { rows: filtered, selected, select, active, highlight };
   function chooseGpu(name: string) {
     if (name === gpu) return;

@@ -260,14 +260,13 @@ function Diagram({ pts, selected, select, active, highlight, axis }: DiagramProp
         />
         {cloudRef[axis] && (
           <g className="cloudRef">
-            <path
-              d={`M-5 ${sy(cloudRef[axis]!.score)}h11`}
-              stroke="var(--muted)"
-              strokeWidth="1.5"
-            />
-            <polygon
-              points={`0,${sy(cloudRef[axis]!.score) - 3.5} 5,${sy(cloudRef[axis]!.score)} 0,${sy(cloudRef[axis]!.score) + 3.5}`}
+            <circle
+              cx={0}
+              cy={sy(cloudRef[axis]!.score)}
+              r={4.5}
               fill="var(--secondary)"
+              stroke="var(--paper)"
+              strokeWidth="2"
             />
             <text x={11} y={sy(cloudRef[axis]!.score) + 3.5} className="refCaption">
               {cloudRef[axis]!.label}
