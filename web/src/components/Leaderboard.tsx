@@ -21,16 +21,12 @@ const breakdown: Column[] = suites
   .map(({ key, label }) => ({ key, name: label }));
 const hardware: Column[] = [
   { key: "rulerPct", name: "128K RULER" },
-  { key: "totalTokens", name: "Tokens" },
-  { key: "runTimeSec", name: "Run time" },
-  { key: "c4ScalingX", name: "C=4 scale" },
+  { key: "coldPrefillTps", name: "128K Prefill" },
+  { key: "c4ScalingX", name: "C=4 Scale" },
+  { key: "meanPowerW", name: "Power" },
   { key: "kvDtype", name: "KV" },
   { key: "drafter", name: "Drafter" },
-  { key: "coldPrefillTps", name: "Cold tok/s" },
-  { key: "peakVramMib", name: "Peak VRAM" },
-  { key: "meanPowerW", name: "Mean Power" },
   { key: "emptyAnswerCount", name: "Empty" },
-  { key: "proof", name: "SHA-256" },
 ];
 
 const haikuRef: Partial<Record<Column["key"], string>> = {
@@ -254,7 +250,8 @@ export function Leaderboard({ rows, active, highlight, inspect, pins, setPins, f
           </div>
         </div>
         {rows.length ? (
-          <table className={view === "Overview" ? undefined : "detailTable"} aria-label={view}>
+          <div className="tableWrap">
+            <table className={view === "Overview" ? undefined : "detailTable"} aria-label={view}>
             <thead>
               <tr>
                 <th aria-label="Rank">#</th>
@@ -377,7 +374,8 @@ export function Leaderboard({ rows, active, highlight, inspect, pins, setPins, f
                 ))}
               </tr>
             </tbody>
-          </table>
+            </table>
+          </div>
         ) : (
           <div className="noResults">
             No matching receipts.{" "}
