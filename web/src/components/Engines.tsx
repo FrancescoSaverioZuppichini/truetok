@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, type CSSProperties } from "react";
 import type { ReceiptRow } from "../types";
 
 export type ChartProps = {
@@ -29,12 +29,35 @@ const marks: Record<string, string> = {
   exllamav3: "M2 3h6l4 6 4-6h6l-7 9 7 9h-6l-4-6-4 6H2l7-9z",
 };
 
+// Tasteful brand icon tints live strictly inside each small app-icon tile.
+const brandTints: Record<string, string> = {
+  qwen4_fast: "#34D399",
+  tqllm: "#38BDF8",
+  strata: "#FBBF24",
+  "llama.cpp": "#A5B4FC",
+  betelgeuse: "#22D3EE",
+  qengine: "#FB7185",
+  ollama: "#E2E8F0",
+  koboldcpp: "#C084FC",
+  basalt: "#2DD4BF",
+  vllm: "#60A5FA",
+  sglang: "#FDBA74",
+  exllamav3: "#818CF8",
+};
+
 export function EngineLogo({ row, size = 22 }: { row: ReceiptRow; size?: number }) {
   const [loaded, setLoaded] = useState("");
   const [failed, setFailed] = useState("");
-  const path = marks[row.engine.trim().toLowerCase()];
+  const key = row.engine.trim().toLowerCase();
+  const path = marks[key];
+  const tint = brandTints[key] ?? "#94A3B8";
+  const tileStyle = {
+    width: size,
+    height: size,
+    "--tile": tint,
+  } as CSSProperties;
   return (
-    <span className="mark" style={{ width: size, height: size }} aria-hidden="true">
+    <span className="mark" style={tileStyle} aria-hidden="true">
       {row.logoUrl && failed !== row.logoUrl && (
         <img
           key={row.logoUrl}

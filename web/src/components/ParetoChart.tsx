@@ -189,10 +189,15 @@ function Diagram({ pts, selected, select, active, highlight, axis }: DiagramProp
       <div className="axisY">{preset.y} (%) ↑</div>
       <svg width="100%" height={height} aria-hidden="true">
         <defs>
-          <pattern id="targetGrid" width="10" height="10" patternUnits="userSpaceOnUse">
-            <circle cx="1" cy="1" r=".8" fill="var(--accent)" opacity=".22" />
+          <linearGradient id="targetWash" x1="0" y1="1" x2="1" y2="0">
+            <stop offset="0%" stopColor="var(--sky)" stopOpacity="0.04" />
+            <stop offset="100%" stopColor="var(--accent)" stopOpacity="0.14" />
+          </linearGradient>
+          <pattern id="targetGrid" width="12" height="12" patternUnits="userSpaceOnUse">
+            <circle cx="1.5" cy="1.5" r=".9" fill="var(--accent)" opacity=".26" />
           </pattern>
         </defs>
+        <rect x={mx} width={width - mx} height={my} fill="url(#targetWash)" rx="4" />
         <rect x={mx} width={width - mx} height={my} fill="url(#targetGrid)" />
         {yTicks.map((y) => (
           <g key={y}>
