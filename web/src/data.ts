@@ -1,6 +1,6 @@
 import type { ReceiptRow } from "./types";
 
-const rawModules = import.meta.glob("../../receipts/**/*.json", {
+const rawModules = import.meta.glob("./receipts/**/*.json", {
   eager: true,
   import: "default",
 }) as Record<string, Record<string, unknown>>;
@@ -79,7 +79,7 @@ export function loadReceipts(): ReceiptRow[] {
     const sha = String(rec.receipt_sha256 ?? "");
     rows.push({
       id: sha.slice(0, 12) || path,
-      sourceFile: path.replace(/^\.\.\/\.\.\//, ""),
+      sourceFile: path.replace(/^\.\//, ""),
       engine: String(g(rec, "engine", "name") ?? "unknown"),
       engineVersion: String(g(rec, "engine", "version") ?? "?"),
       engineRepo: String(g(rec, "engine", "repo") ?? ""),

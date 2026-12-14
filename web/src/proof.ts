@@ -1,12 +1,12 @@
 // Keep the original JSON for copying and hashing. Vite's parsed modules lose
 // the distinction between Python integers and floats such as 1 and 1.0.
-const sources = import.meta.glob<string>("../../receipts/**/*.json", {
+const sources = import.meta.glob<string>("./receipts/**/*.json", {
   query: "?raw",
   import: "default",
 });
 
 export function original(file: string) {
-  return sources["../../" + file]();
+  return sources["./" + file]();
 }
 
 export const validDigest = (value: unknown): value is string =>
