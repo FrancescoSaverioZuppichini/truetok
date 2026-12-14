@@ -111,10 +111,12 @@ def _cmd_run(args: argparse.Namespace) -> int:
             "version": args.engine_version,
             "repo": args.engine_repo,
             "launch_cmd": args.launch_cmd,
+            "deploy_cmd": args.deploy_cmd,
             "drafter": args.drafter,
         },
         model={
             "name": args.model,
+            "hf_url": args.model_hf,
             "quant": args.quant,
             "kv_dtype": args.kv_dtype,
             "checkpoint_class": args.checkpoint_class,
@@ -223,10 +225,12 @@ def _cmd_eval(args: argparse.Namespace) -> int:
             "version": args.engine_version,
             "repo": args.engine_repo,
             "launch_cmd": args.launch_cmd,
+            "deploy_cmd": args.deploy_cmd,
             "drafter": args.drafter,
         },
         model={
             "name": args.model,
+            "hf_url": args.model_hf,
             "quant": args.quant,
             "kv_dtype": args.kv_dtype,
             "checkpoint_class": args.checkpoint_class,
@@ -318,6 +322,8 @@ def build_parser() -> argparse.ArgumentParser:
     r.add_argument("--engine-version", default="unknown", help="Exact git commit SHA or release tag")
     r.add_argument("--engine-repo", default="", help="Engine repository URL")
     r.add_argument("--launch-cmd", default="", help="Exact reproducible launch command")
+    r.add_argument("--deploy-cmd", default="", help="One-line install/deploy command")
+    r.add_argument("--model-hf", default="", help="HuggingFace model/weights URL")
     r.add_argument("--drafter", default="none", help="Speculative drafter type (none, dflash2, mtp, ngram, etc.)")
     r.add_argument("--quant", default="unknown", help="Quantization format & bpw (e.g. NVFP4, UD-Q4_K_XL, GSQ-RCO-IQ3_XXS)")
     r.add_argument("--kv-dtype", default="unknown", help="KV cache dtype (bf16, fp8, int8, int4, q4_0)")
@@ -353,6 +359,8 @@ def build_parser() -> argparse.ArgumentParser:
     e.add_argument("--engine-version", default="unknown")
     e.add_argument("--engine-repo", default="")
     e.add_argument("--launch-cmd", default="")
+    e.add_argument("--deploy-cmd", default="")
+    e.add_argument("--model-hf", default="")
     e.add_argument("--drafter", default="none")
     e.add_argument("--quant", default="unknown")
     e.add_argument("--kv-dtype", default="unknown")
