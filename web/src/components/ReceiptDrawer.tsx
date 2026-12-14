@@ -1,8 +1,9 @@
 import { useEffect, useState } from "react";
 import type { ReceiptRow } from "../types";
-import { fmt } from "../metrics";
+import { fmt, formatMetric, metric } from "../metrics";
 import { original, validDigest, verify } from "../proof";
-import { Command, Copy, Icon, Modal, Seal } from "./UI";
+import { Command, Copy, Icon, Modal } from "./UI";
+import { EngineLogo } from "./Engines";
 import { suites } from "./Methodology";
 
 function badgeClass(badge: string) {
@@ -28,45 +29,13 @@ function Badges({ row, showStatus = false }: { row: ReceiptRow; showStatus?: boo
   );
 }
 
-function Fingerprint({ digest }: { digest: string }) {
-  return (
-    <div className="proofArt">
-      <Seal>
-        {validDigest(digest) && (
-          <svg viewBox="-50 -50 100 100" aria-label="SHA-256 visual fingerprint" role="img">
-            {Array.from(digest, (char, i) => {
-              const n = parseInt(char, 16);
-              return (
-                <path
-                  key={i}
-                  transform={`rotate(${(i * 360) / 64})`}
-                  d={`M0 -${15 + (n % 4)} V-${24 + n * 1.45}`}
-                  stroke={i % 8 === 0 ? "var(--secondary)" : "currentColor"}
-                  strokeWidth="2.1"
-                  strokeLinecap="round"
-                />
-              );
-            })}
-            <circle r="10" fill="none" stroke="currentColor" />
-            <circle r="4" fill="var(--secondary)" />
-          </svg>
-        )}
-      </Seal>
-    </div>
-  );
-}
-
 function Digest({ digest }: { digest: string }) {
   return (
     <>
       <div className="subhead">
         SHA-256 digest <Copy value={digest} label="Copy digest" />
       </div>
-      <div className="digest">
-        {digest.match(/.{8}/g)?.map((block, i) => (
-          <code key={i}>{block}</code>
-        ))}
-      </div>
+      <div className="digest">{digest.match(/.{8}/g)?.map((block, i) => <code key={i}>{block}</code>)}</div>
     </>
   );
 }
@@ -74,7 +43,7 @@ function Digest({ digest }: { digest: string }) {
 function Deployment({ row }: { row: ReceiptRow }) {
   return (
     <section className="deployment">
-      <h3>Links &amp; One-Line Deploy</h3>
+      <h3>One-line deploy</h3>
       <div className="actions">
         {/^https?:\/\//.test(row.engineRepo) && (
           <a className="btn" href={row.engineRepo} target="_blank" rel="noreferrer">
@@ -83,11 +52,15 @@ function Deployment({ row }: { row: ReceiptRow }) {
         )}
         {/^https?:\/\//.test(row.hfUrl) && (
           <a className="btn" href={row.hfUrl} target="_blank" rel="noreferrer">
-            <Icon name="box" size={16} /> HuggingFace <Icon name="external" size={14} />
+            <Icon name="box" size={16} /> Hugging Face weights <Icon name="external" size={14} />
           </a>
         )}
       </div>
-      {row.deployCmd ? <Command value={row.deployCmd} /> : <p>No deploy command available.</p>}
+      {row.deployCmd ? (
+        <Command value={row.deployCmd} label="Copy deploy command" />
+      ) : (
+        <p>No deploy command available.</p>
+      )}
     </section>
   );
 }
@@ -137,46 +110,66 @@ function Verifier({ row }: { row: ReceiptRow }) {
 }
 
 function Details({ row }: { row: ReceiptRow }) {
-  const percent = (n: number | null) => (n === null ? "—" : fmt(n, 2) + "%");
+  const percent = (n: number | null) => formatMetric("qualityPct", n);
   const telemetry = row.raw.telemetry as Record<string, number> | undefined;
-  const fields = [
+  const settings = [
     ["Model", row.model],
     ["Quant · KV", row.quant + " · " + row.kvDtype],
     ["Drafter", row.drafter],
     ["Recorded", row.timestampUtc],
+  ];
+  const quality = [
     ["Composite quality", percent(row.qualityPct)],
     ...suites.slice(0, 6).map(({ label: name, key }) => [name, percent(row[key])]),
     ["IFEval (Instruction Following)", percent(row.ifevalPct)],
     ["MMLU-Pro (Non-STEM)", percent(row.mmluProPct)],
     ["MATH-500", percent(row.math500Pct)],
     ["GPQA Diamond", percent(row.gpqaPct)],
-    ["Median seconds per fix", fmt(row.agenticWallS, 2)],
-    ["Solo tok/s", fmt(row.soloTps, 2)],
-    ["Warm TTFT · ms", fmt(row.warmTtftMs, 2)],
-    ["Cold prefill · tok/s", fmt(row.coldPrefillTps, 2)],
-    ["C=1 / 4 · tok/s", [row.c1AggTps, row.c4AggTps].map((n) => fmt(n, 2)).join(" / ")],
-    ...((row.c8AggTps ?? 0) > 0 ? [["C=8 · tok/s", fmt(row.c8AggTps, 2)]] : []),
-    ["Efficiency · tok/s/W", fmt(row.tpsPerWatt, 3)],
-    ["Peak VRAM · MiB", telemetry?.peak_vram_mib],
-    ["Mean power · W", telemetry?.mean_power_w],
-    ["Peak power · W", telemetry?.peak_power_w],
+    ["Median seconds per fix", fmt(row.agenticWallS)],
+  ];
+  const serving = [
+    ["Solo · tok/s", formatMetric("soloTps", row.soloTps)],
+    ["Warm TTFT", formatMetric("warmTtftMs", row.warmTtftMs)],
+    ["Cold prefill · tok/s", formatMetric("coldPrefillTps", row.coldPrefillTps)],
+    ["C=1 · tok/s", formatMetric("soloTps", row.c1AggTps)],
+    ["C=4 · tok/s", formatMetric("c4AggTps", row.c4AggTps)],
+    ["C=4 scaling", formatMetric("c4ScalingX", row.c4ScalingX)],
+    ...((row.c8AggTps ?? 0) > 0
+      ? [
+          ["C=8 · tok/s", formatMetric("c8AggTps", row.c8AggTps)],
+          ["C=8 scaling", formatMetric("c4ScalingX", row.c8ScalingX)],
+        ]
+      : []),
+    ["Efficiency · tok/s/W", formatMetric("tpsPerWatt", row.tpsPerWatt)],
+    ["Peak VRAM", formatMetric("peakVramMib", metric(row, "peakVramMib"))],
+    ["Mean power", formatMetric("meanPowerW", metric(row, "meanPowerW"))],
+    ["Peak power", formatMetric("meanPowerW", telemetry?.peak_power_w ?? null)],
     ["Swap Δ · MiB", telemetry?.swap_delta_mib],
     ["Loops / empty answers", row.loopCount + " / " + row.emptyAnswerCount],
   ];
+  const sections = [
+    ["Run settings", settings],
+    ["Suites 1–6 · Quality", quality],
+    ["Suite 7 · Serving and hardware", serving],
+  ] as const;
   const file = /^[\w./-]+$/.test(row.sourceFile)
     ? row.sourceFile
     : "'" + row.sourceFile.replaceAll("'", "'\\''") + "'";
   return (
     <>
-      <h3>Run settings and measurements</h3>
-      <dl>
-        {fields.map(([name, value]) => (
-          <div key={name}>
-            <dt>{name}</dt>
-            <dd>{value ?? "—"}</dd>
-          </div>
-        ))}
-      </dl>
+      {sections.map(([title, fields]) => (
+        <section className="readings" key={title}>
+          <h3>{title}</h3>
+          <dl>
+            {fields.map(([name, value]) => (
+              <div key={name}>
+                <dt>{name}</dt>
+                <dd>{value ?? "—"}</dd>
+              </div>
+            ))}
+          </dl>
+        </section>
+      ))}
       {row.warnings.map((warning, i) => (
         <p key={i} className="warn">
           {warning}
@@ -196,7 +189,7 @@ export function ReceiptDrawer({ row, close }: { row: ReceiptRow; close: () => vo
   return (
     <Modal drawer title="Benchmark receipt" close={close}>
       <div className="certHead">
-        <Fingerprint digest={row.receiptSha256} />
+        <EngineLogo row={row} size={24} />
         <div>
           <small>PROTOCOL {row.protocolVersion}</small>
           <h3>{row.engine}</h3>

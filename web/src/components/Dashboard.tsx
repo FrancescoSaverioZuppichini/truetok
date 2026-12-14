@@ -1,11 +1,7 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import type { ReceiptRow } from "../types";
-import { compare, fmt, lower, metric } from "../metrics";
-import { validDigest } from "../proof";
-import { Engine } from "./Engines";
 import { Leaderboard } from "./Leaderboard";
 import { ParetoChart } from "./ParetoChart";
-import { RankedBars } from "./RankedBars";
 import { suites } from "./Methodology";
 import { Icon, repo } from "./UI";
 
@@ -16,23 +12,35 @@ interface Props {
   toggleTheme: () => void;
 }
 
-function Header({ rows, inspect, light, toggleTheme }: Props) {
+function Header({
+  rows,
+  allRows,
+  inspect,
+  light,
+  toggleTheme,
+  gpus,
+  gpu,
+  chooseGpu,
+}: Props & {
+  allRows: ReceiptRow[];
+  gpus: string[];
+  gpu: string;
+  chooseGpu: (gpu: string) => void;
+}) {
+  const scopeSource = rows.length ? rows : allRows;
   function scope(get: (r: ReceiptRow) => string) {
-    return [...new Set(rows.map(get))].join(" / ");
+    return [...new Set(scopeSource.map(get))].join(" / ");
   }
-  const gpu = scope(
-    (r) =>
-      r.gpu.replace("GeForce ", "") + (r.vramTotalMib ? " " + Math.round(r.vramTotalMib / 1024) + " GB" : ""),
-  );
-  const sealed = rows.length > 0 && rows.every((r) => validDigest(r.receiptSha256));
   return (
     <header>
       <div className="topbar">
         <a href="#top" className="brand">
-          <img src="/assets/mark.svg" alt="" width="34" />
+          <svg viewBox="0 0 36 32" width="29" height="26" aria-hidden="true" fill="currentColor">
+            <path d="M7 2h29l-3.6 6.4H3.4zM11.5 11H19L8.5 30H1zM22.4 11H30L19.5 30H12z" />
+          </svg>
           truetok
         </a>
-        <h1>Controlled local LLM kernel benchmarks</h1>
+        <h1>Local LLM kernel benchmarks</h1>
         <div className="tools">
           <a className="iconBtn" href={repo} target="_blank" rel="noreferrer" aria-label="GitHub">
             <Icon name="github" size={19} />
@@ -40,9 +48,14 @@ function Header({ rows, inspect, light, toggleTheme }: Props) {
           <button className="iconBtn" aria-label={light ? "Dark mode" : "Light mode"} onClick={toggleTheme}>
             <Icon name={light ? "moon" : "sun"} size={19} />
           </button>
-          <button className="btn" onClick={() => inspect("run")}>
+          <button
+            className="btn run"
+            aria-label="Run locally"
+            title="Run locally"
+            onClick={() => inspect("run")}
+          >
             <Icon name="terminal" size={16} />
-            Run locally
+            <span>Run locally</span>
           </button>
           <button className="btn primary" onClick={() => inspect("submit")}>
             <Icon name="plus" size={16} />
@@ -51,92 +64,37 @@ function Header({ rows, inspect, light, toggleTheme }: Props) {
         </div>
       </div>
       <div className="scope">
-        {rows.length > 0 && (
+        <div role="group" aria-label="GPU" className="gpus">
+          <Icon name="gpu" size={16} />
+          {gpus.map((name) => {
+            const count = allRows.filter((r) => r.gpu === name).length;
+            return (
+              <button key={name} title={name} aria-pressed={gpu === name} onClick={() => chooseGpu(name)}>
+                {name.replace(/^NVIDIA (GeForce )?/, "")}
+                {count === 0 && <span style={{ opacity: 0.55, marginLeft: 5, fontSize: "0.85em" }}>soon</span>}
+              </button>
+            );
+          })}
+        </div>
+        {scopeSource.length > 0 && (
           <>
             <span>
-              <Icon name="box" size={15} />
-              Model: <b>{scope((r) => r.model)}</b>
+              Model <b>{scope((r) => r.model)}</b>
             </span>
             <span>
-              <Icon name="cpu" size={15} />
-              Quant: <b>{scope((r) => r.quant)}</b>
-            </span>
-            <span>
-              <Icon name="gpu" size={16} />
-              GPU: <b>{gpu}</b>
+              Quant <b>{scope((r) => r.quant)}</b>
             </span>
           </>
         )}
         <a href="#methodology">
           <Icon name="layers" size={15} />
-          {suites.length} Official Suites
+          {suites.length} Suites
         </a>
-        <span className={sealed ? "sealed" : ""}>
-          <Icon name="shield" size={15} />
-          {sealed ? "SHA-256 Sealed" : "SHA-256 Unsealed"}
-        </span>
         <a className="methodLink" href="#methodology">
-          <Icon name="book" size={16} />
-          Methodology
-          <Icon name="down" size={14} />
+          Methodology <span>↓</span>
         </a>
       </div>
     </header>
-  );
-}
-
-const summary = [
-  ["qualityPct", "Top Quality", "%", "trophy"],
-  ["soloTps", "Fastest Solo", "tok/s", "bolt"],
-  ["c4AggTps", "Fastest C=4", "tok/s", "layers"],
-  ["warmTtftMs", "Lowest Warm TTFT", "ms", "timer"],
-] as const;
-
-function Winners({ rows, inspect }: Pick<Props, "rows" | "inspect">) {
-  return (
-    <section className="winners" aria-label="Conforming leaders">
-      {summary.map(([key, label, unit, icon]) => {
-        const [winner, next] = rows
-          .filter((r) => r.conforming && metric(r, key) !== null)
-          .sort(compare(key, lower(key)));
-        const a = winner?.[key] ?? null;
-        const b = next?.[key] ?? null;
-        let delta: string | undefined;
-        if (a !== null && b !== null) {
-          if (a === b) delta = "Tied";
-          else if (key === "qualityPct") delta = "+" + fmt(a - b, 2) + " pp";
-          else if (lower(key)) delta = "−" + fmt(b - a, 2) + " ms";
-          else delta = b ? fmt(a / b, 2) + "×" : "+" + fmt(a, 2) + " " + unit;
-        }
-        return (
-          <button
-            key={key}
-            className="panel winner"
-            disabled={!winner}
-            title={winner ? winner.engine + " · View receipt" : "No conforming result"}
-            onClick={() => inspect(winner)}
-          >
-            <span className="kpiTitle">
-              <Icon name={icon} />
-              {label}
-              <Icon name="external" size={15} />
-            </span>
-            <strong>
-              {fmt(a, 2)}
-              {winner && <span className={unit === "%" ? "pct" : ""}>{unit}</span>}
-            </strong>
-            <span className="kpiFoot">
-              {winner ? <Engine row={winner} /> : "Unavailable"}
-              {delta && (
-                <span>
-                  <b>{delta}</b> vs {next.engine}
-                </span>
-              )}
-            </span>
-          </button>
-        );
-      })}
-    </section>
   );
 }
 
@@ -145,37 +103,50 @@ export function Dashboard(props: Props) {
   const datasets = [...new Set(rows.map((r) => r.datasetSha256))];
   const [dataset, setDataset] = useState(datasets[0]);
   const [query, setQuery] = useState("");
-  const [gpu, setGpu] = useState("");
+  const [gpuFilter, setGpu] = useState("");
   const [only, setOnly] = useState(false);
+  const [hover, highlight] = useState<ReceiptRow | null>(null);
   const [selection, setSelection] = useState<ReceiptRow | null>(null);
   const [pins, setPins] = useState<ReceiptRow[]>([]);
-  const runs = rows.filter((r) => r.datasetSha256 === dataset);
-  const gpus = [...new Set(runs.map((r) => r.gpu))];
-  const filtered = runs.filter(
-    (r) =>
-      (!gpu || r.gpu === gpu) &&
-      (!only || r.conforming) &&
-      [
-        r.engine,
-        r.engineVersion,
-        r.gpu,
-        r.model,
-        r.quant,
-        r.kvDtype,
-        r.drafter,
-        r.profile,
-        r.receiptSha256,
-        ...r.badges,
-      ]
-        .join(" ")
-        .toLowerCase()
-        .includes(query.trim().toLowerCase()),
+  const runs = useMemo(() => rows.filter((r) => r.datasetSha256 === dataset), [rows, dataset]);
+  const gpus = [...new Set([...runs.map((r) => r.gpu), "NVIDIA GeForce RTX 5090"])];
+  const gpu = gpuFilter || gpus[0];
+  const scoped = useMemo(() => runs.filter((r) => r.gpu === gpu), [runs, gpu]);
+  const filtered = useMemo(
+    () =>
+      scoped.filter(
+        (r) =>
+          (!only || r.conforming) &&
+          [
+            r.engine,
+            r.engineVersion,
+            r.gpu,
+            r.model,
+            r.quant,
+            r.kvDtype,
+            r.drafter,
+            r.profile,
+            r.receiptSha256,
+            ...r.badges,
+          ]
+            .join(" ")
+            .toLowerCase()
+            .includes(query.trim().toLowerCase()),
+      ),
+    [scoped, only, query],
   );
   const selected = selection && filtered.includes(selection) ? selection : null;
   const select = (row: ReceiptRow) => setSelection(row === selected ? null : row);
-  const charts = { rows: filtered, selected, select };
+  const active = hover && filtered.includes(hover) ? hover : selected;
+  const charts = { rows: filtered, selected, select, active, highlight };
+  function chooseGpu(name: string) {
+    if (name === gpu) return;
+    setGpu(name);
+    setPins([]);
+    setSelection(null);
+    highlight(null);
+  }
   function reset() {
-    setGpu("");
     setQuery("");
     setOnly(false);
   }
@@ -191,14 +162,6 @@ export function Dashboard(props: Props) {
           onChange={(e) => setQuery(e.target.value)}
         />
       </label>
-      {gpus.length > 1 && (
-        <select aria-label="GPU" value={gpu} onChange={(e) => setGpu(e.target.value)}>
-          <option value="">All GPUs</option>
-          {gpus.map((g) => (
-            <option key={g}>{g}</option>
-          ))}
-        </select>
-      )}
       <label className="only">
         <input type="checkbox" checked={only} onChange={(e) => setOnly(e.target.checked)} /> Conforming only
       </label>
@@ -206,7 +169,7 @@ export function Dashboard(props: Props) {
   );
   return (
     <>
-      <Header {...props} rows={filtered.length ? filtered : runs} />
+      <Header {...props} rows={scoped} allRows={runs} gpus={gpus} gpu={gpu} chooseGpu={chooseGpu} />
       {datasets.length > 1 && (
         <label className="dataset">
           Dataset SHA-256
@@ -215,6 +178,8 @@ export function Dashboard(props: Props) {
             onChange={(e) => {
               setDataset(e.target.value);
               setPins([]);
+              setGpu("");
+              setSelection(null);
               reset();
             }}
           >
@@ -226,13 +191,9 @@ export function Dashboard(props: Props) {
           </select>
         </label>
       )}
-      {runs.length ? (
+      {scoped.length ? (
         <>
-          <Winners rows={filtered} inspect={inspect} />
-          <section className="visuals">
-            <ParetoChart {...charts} />
-            <RankedBars {...charts} />
-          </section>
+          <ParetoChart {...charts} />
           <Leaderboard
             {...charts}
             inspect={inspect}
@@ -243,7 +204,24 @@ export function Dashboard(props: Props) {
           />
         </>
       ) : (
-        <p className="panel noResults">No reference runs published yet.</p>
+        <div className="panel noResults" style={{ padding: "48px 24px", textAlign: "center" }}>
+          <p style={{ color: "var(--text)", fontWeight: 600, marginBottom: 6 }}>
+            {gpu.replace(/^NVIDIA (GeForce )?/, "")} results queued
+          </p>
+          <p style={{ color: "var(--secondary)", marginBottom: 16 }}>
+            10-engine Blackwell sweep is next up on this exact 7-suite protocol.
+          </p>
+          <div style={{ display: "inline-flex", gap: 10 }}>
+            {gpus[0] && gpus[0] !== gpu && (
+              <button className="btn" onClick={() => chooseGpu(gpus[0])}>
+                View {gpus[0].replace(/^NVIDIA (GeForce )?/, "")}
+              </button>
+            )}
+            <button className="btn primary" onClick={() => inspect("submit")}>
+              Submit a kernel
+            </button>
+          </div>
+        </div>
       )}
     </>
   );

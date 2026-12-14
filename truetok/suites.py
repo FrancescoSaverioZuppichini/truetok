@@ -58,10 +58,18 @@ def _http_get_cached(cache_name: str, url: str) -> str:
     if p.is_file() and p.stat().st_size > 0:
         return p.read_text(encoding="utf-8")
     req = urllib.request.Request(url, headers={"User-Agent": "truetok/0.2"})
-    with urllib.request.urlopen(req, timeout=30) as r:
-        txt = r.read().decode("utf-8")
-    p.write_text(txt, encoding="utf-8")
-    return txt
+    last_err: Optional[Exception] = None
+    for attempt in range(4):
+        try:
+            with urllib.request.urlopen(req, timeout=60) as r:
+                txt = r.read().decode("utf-8")
+            p.write_text(txt, encoding="utf-8")
+            return txt
+        except Exception as e:
+            last_err = e
+            if attempt < 3:
+                time.sleep(2.0 * (attempt + 1))
+    raise last_err if last_err else RuntimeError(f"Failed to fetch {url}")
 
 
 def _fetch_hf_rows(dataset: str, config: str, split: str, total_rows: int, cache_prefix: str) -> List[Dict[str, Any]]:

@@ -3,6 +3,7 @@ import type { ReceiptRow } from "./types";
 export type Axis = "soloTps" | "c4AggTps" | "warmTtftMs" | "tpsPerWatt";
 export type Metric =
   | Axis
+  | "c4ScalingX"
   | "coldPrefillTps"
   | "meanPowerW"
   | "emptyAnswerCount"
@@ -19,6 +20,26 @@ export type Metric =
 export const lower = (key: Metric) =>
   ["warmTtftMs", "peakVramMib", "meanPowerW", "emptyAnswerCount"].includes(key);
 export const fmt = (v: number | null, digits = 1) => (v === null ? "—" : v.toFixed(digits));
+
+const integer = new Intl.NumberFormat("en-US", { maximumFractionDigits: 0 });
+export function formatMetric(key: Metric, value: number | null) {
+  if (value === null) return "—";
+  if (key.endsWith("Pct")) return value === 100 ? "100%" : value.toFixed(1) + "%";
+  switch (key) {
+    case "peakVramMib":
+      return value.toFixed(1) + " GB";
+    case "warmTtftMs":
+      return integer.format(value) + " ms";
+    case "meanPowerW":
+      return integer.format(value) + " W";
+    case "tpsPerWatt":
+      return value.toFixed(2);
+    case "c4ScalingX":
+      return value.toFixed(2) + "×";
+    default:
+      return integer.format(value);
+  }
+}
 
 export function metric(r: ReceiptRow, key: Metric) {
   if (key === "peakVramMib") return r.peakVramMib > 0 ? r.peakVramMib / 1024 : null;
@@ -48,11 +69,13 @@ export function points(rows: ReceiptRow[], axis: Axis, score: (row: ReceiptRow) 
 // Visit the best x first. At tied x, only the highest quality can be optimal.
 export function frontier(pts: ReturnType<typeof points>, axis: Axis) {
   let best = -Infinity;
+  let bestX: number | undefined;
   return pts
     .filter((p) => p.row.conforming)
     .sort((a, b) => (lower(axis) ? a.x - b.x : b.x - a.x) || b.y - a.y)
     .filter((p) => {
-      if (p.y <= best) return false;
+      if (p.y <= best) return p.y === best && p.x === bestX;
+      bestX = p.x;
       best = p.y;
       return true;
     })

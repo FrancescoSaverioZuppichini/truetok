@@ -15,7 +15,7 @@ export function App() {
   useEffect(() => {
     document
       .querySelector('meta[name="theme-color"]')
-      ?.setAttribute("content", light ? "#F6F6F4" : "#0A0B0D");
+      ?.setAttribute("content", light ? "#F6F7F9" : "#090A0C");
   }, [light]);
 
   const close = () => setModal(null);

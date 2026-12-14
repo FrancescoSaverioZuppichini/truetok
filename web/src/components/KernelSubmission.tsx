@@ -1,7 +1,15 @@
 import { useState } from "react";
 import { Copy, Icon, Modal, repo } from "./UI";
 
-const targets = ["RTX 3090 24 GB", "RTX 4090 24 GB", "RTX 5090 32 GB", "Apple Silicon"];
+const targets = [
+  "RTX 3090 24 GB",
+  "RTX 4090 24 GB",
+  "RTX 5090 32 GB",
+  "Apple Silicon M-Series",
+  "H100",
+  "H200",
+  "Other",
+];
 
 function githubProject(value: string) {
   try {
@@ -17,6 +25,7 @@ function githubProject(value: string) {
 }
 
 export function KernelSubmission({ close }: { close: () => void }) {
+  const [name, setName] = useState("");
   const [url, setUrl] = useState("");
   const [comment, setComment] = useState("");
   const [gpus, setGpus] = useState<string[]>([]);
@@ -25,16 +34,17 @@ export function KernelSubmission({ close }: { close: () => void }) {
       current.includes(target) ? current.filter((gpu) => gpu !== target) : [...current, target],
     );
   }
-  const title = "Kernel submission: " + (githubProject(url) ?? "");
+  const title = "Kernel submission: " + (name.trim() || githubProject(url) || "");
   const body = [
+    "### Engine name\n" + name.trim(),
     "### GitHub URL\n" + url.trim(),
     "### Target GPUs\n" + (gpus.join(", ") || "Any / Not specified"),
-    "### Quick Comment\n" + comment.trim(),
+    "### Short note\n" + comment.trim(),
   ].join("\n\n");
   const params = new URLSearchParams({ title, labels: "kernel-submission", body });
 
   return (
-    <Modal title="Submit a Kernel" close={close}>
+    <Modal title="Submit a kernel" close={close}>
       <p>Share a repository, branch, release or pull request for testing on reference GPUs.</p>
       <form
         className="submission"
@@ -44,7 +54,18 @@ export function KernelSubmission({ close }: { close: () => void }) {
         }}
       >
         <label>
-          GitHub URL
+          Engine name
+          <input
+            required
+            pattern=".*\S.*"
+            maxLength={80}
+            value={name}
+            placeholder="Engine or fork name"
+            onChange={(e) => setName(e.target.value)}
+          />
+        </label>
+        <label>
+          GitHub repository URL
           <input
             type="url"
             placeholder="https://github.com/org/engine"
@@ -61,10 +82,11 @@ export function KernelSubmission({ close }: { close: () => void }) {
           />
         </label>
         <label>
-          Quick Comment
+          Short note
           <textarea
             placeholder="Describe the optimization, launch flags and quantization format to test."
             required
+            maxLength={600}
             rows={3}
             value={comment}
             onChange={({ currentTarget }) => {
@@ -94,9 +116,9 @@ export function KernelSubmission({ close }: { close: () => void }) {
         </fieldset>
         <div className="actions">
           <button className="btn primary" type="submit">
-            Open Kernel Submission on GitHub <Icon name="external" size={16} />
+            Prefill GitHub issue <Icon name="external" size={16} />
           </button>
-          <Copy value={"# " + title + "\n\n" + body} label="Copy formatted request" />
+          <Copy value={"# " + title + "\n\n" + body} label="Copy request" />
         </div>
         <p>Review the issue on GitHub before posting. Omit secrets from launch flags.</p>
       </form>

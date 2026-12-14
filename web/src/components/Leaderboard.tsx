@@ -1,11 +1,11 @@
 import { useState, type ReactNode } from "react";
 import type { ReceiptRow } from "../types";
-import { compare, fmt, lower, metric, type Metric } from "../metrics";
-import { Engine, signature, type ChartProps } from "./Engines";
+import { compare, fmt, formatMetric, lower, metric, type Metric } from "../metrics";
+import { Engine, EngineLogo, type ChartProps } from "./Engines";
 import { suites } from "./Methodology";
 import { Copy, Icon } from "./UI";
 
-type Column = { key: Metric | "quant" | "kvDtype" | "drafter" | "proof"; name: string };
+type Column = { key: Metric | "kvDtype" | "drafter" | "proof"; name: string };
 const overview: Column[] = [
   { key: "qualityPct", name: "Quality %" },
   { key: "soloTps", name: "Solo tok/s" },
@@ -13,26 +13,21 @@ const overview: Column[] = [
   { key: "warmTtftMs", name: "Warm TTFT" },
   { key: "peakVramMib", name: "VRAM" },
   { key: "tpsPerWatt", name: "tok/s/W" },
-  { key: "proof", name: "Proof" },
 ];
-const breakdown: Column[] = [
-  { key: "qualityPct", name: "Composite" },
-  ...suites.slice(0, 6).map(({ key, label }) => ({ key, name: label })),
-];
+const breakdown: Column[] = suites.map(({ key, label }) => ({ key, name: label }));
 const hardware: Column[] = [
-  { key: "quant", name: "Quant" },
+  { key: "c4ScalingX", name: "C=4 scale" },
   { key: "kvDtype", name: "KV" },
   { key: "drafter", name: "Drafter" },
-  { key: "coldPrefillTps", name: "Cold Prefill" },
+  { key: "coldPrefillTps", name: "Cold tok/s" },
   { key: "peakVramMib", name: "Peak VRAM" },
   { key: "meanPowerW", name: "Mean Power" },
-  { key: "emptyAnswerCount", name: "Empty Ans" },
+  { key: "emptyAnswerCount", name: "Empty answers" },
   { key: "proof", name: "SHA-256" },
 ];
-const views = { Overview: overview, "7-Suite Breakdown": breakdown, "Hardware & Config": hardware };
+const views = { Overview: overview, "7-Suite Breakdown": breakdown, "Hardware & Telemetry": hardware };
 type View = keyof typeof views;
-const isMetric = (key: Column["key"]): key is Metric =>
-  !["quant", "kvDtype", "drafter", "proof"].includes(key);
+const isMetric = (key: Column["key"]): key is Metric => !["kvDtype", "drafter", "proof"].includes(key);
 
 function rankColumn(rows: ReceiptRow[], key: Metric) {
   const values = rows.map((r) => metric(r, key)).filter((v) => v !== null);
@@ -40,7 +35,7 @@ function rankColumn(rows: ReceiptRow[], key: Metric) {
   // Equal measurements share a rank, regardless of the table's sort order.
   const ranks = new Map(ordered.map((value, index) => [value, index + 1]));
   return {
-    best: ordered[0],
+    max: Math.max(...values),
     worst: values.length >= 3 ? ordered.at(-1) : undefined,
     ranks,
   };
@@ -57,8 +52,8 @@ function Comparison({ pins, setPins }: Pick<Props, "pins" | "setPins">) {
         ? null
         : key === "soloTps"
           ? fmt(av / bv, 2) + "×"
-          : (av > bv ? "+" : "") + Number(fmt(av - bv, 2)) + " pp";
-    return { label, value, change: value && av !== null && bv != null ? av - bv : 0 };
+          : (av > bv ? "+" : "") + Number(fmt(av - bv, 1)) + " pp";
+    return { label, value };
   });
   const description = (r: ReceiptRow) =>
     `${r.engine} ${r.engineVersion} · ${r.model} · ${r.quant} · ${r.gpu} · ${r.receiptSha256}`;
@@ -88,9 +83,9 @@ function Comparison({ pins, setPins }: Pick<Props, "pins" | "setPins">) {
             A vs B ⇄
           </button>
           <div className="deltas">
-            {changes.map(({ label, value, change }) => (
+            {changes.map(({ label, value }) => (
               <span key={label}>
-                <b className={change === 0 ? "" : change > 0 ? "good" : "bad"}>{value ?? "—"}</b> {label}
+                <b>{value ?? "—"}</b> {label}
               </span>
             ))}
           </div>
@@ -117,41 +112,36 @@ function Measurement({
   row,
   field,
   column,
-  view,
+  sorted,
 }: {
   row: ReceiptRow;
   field: Metric;
   column: ReturnType<typeof rankColumn>;
-  view: View;
+  sorted: boolean;
 }) {
   const value = metric(row, field);
-  if (value === null) return <>—</>;
-  const { best, worst, ranks } = column;
-  const rank = ranks.get(value);
-  const tier = rank === 1 ? "best" : value === worst ? "worst" : rank === 2 ? "second" : "mid";
-  const digits = field === "tpsPerWatt" ? 3 : field === "emptyAnswerCount" ? 0 : 2;
-  const unit = field.endsWith("Pct")
-    ? "%"
-    : field === "peakVramMib"
-      ? " GiB"
-      : field === "warmTtftMs"
-        ? " ms"
-        : field === "meanPowerW"
-          ? " W"
-          : field === "coldPrefillTps"
-            ? " tok/s"
-            : "";
+  if (value === null) return <span className="missing">—</span>;
+  const { max, worst, ranks } = column;
+  const rank = ranks.get(value)!;
+  const tier =
+    rank === 1 ? "best" : value === worst ? "last" : rank === 2 ? "second" : rank === 3 ? "third" : "";
   const scale = field === "c4AggTps" ? row.c4ScalingX : field === "c8AggTps" ? row.c8ScalingX : null;
+  const description = [
+    "Column rank " + rank,
+    lower(field) ? "Lower is better" : "Higher is better",
+    scale !== null && formatMetric("c4ScalingX", scale) + " vs C=1",
+  ]
+    .filter(Boolean)
+    .join(" · ");
   return (
-    <span className={"measurement " + tier} title={"Column rank " + rank}>
-      {fmt(value, digits)}
-      {unit}
-      {scale !== null && <small title="Scaling vs C=1">{fmt(scale, 2)}×</small>}
-      {view === "Overview" && (field === "qualityPct" || field === "soloTps") && (
-        <span className="track">
-          <i style={{ width: (100 * value) / (field === "qualityPct" ? 100 : best || 1) + "%" }} />
+    <span className={"measurement " + tier} title={description}>
+      {field === "emptyAnswerCount" && value > 0 && (
+        <span className="warn" aria-label="Empty answers detected">
+          △{" "}
         </span>
       )}
+      {formatMetric(field, value)}
+      {sorted && max > 0 && <i style={{ width: (100 * value) / max + "%" }} />}
     </span>
   );
 }
@@ -164,7 +154,7 @@ interface Props extends ChartProps {
   reset: () => void;
 }
 
-export function Leaderboard({ rows, selected, select, inspect, pins, setPins, filters, reset }: Props) {
+export function Leaderboard({ rows, active, highlight, inspect, pins, setPins, filters, reset }: Props) {
   const [view, setView] = useState<View>("Overview");
   const [sort, setSort] = useState<Metric>("qualityPct");
   const [asc, setAsc] = useState(false);
@@ -185,7 +175,6 @@ export function Leaderboard({ rows, selected, select, inspect, pins, setPins, fi
       <div className="panel leaderboard">
         <div className="tableHead">
           <h2>
-            <Icon name="chart" size={19} />
             Leaderboard<span className="count">{rows.length}</span>
           </h2>
           <div className="modes" role="group" aria-label="Table view">
@@ -193,15 +182,25 @@ export function Leaderboard({ rows, selected, select, inspect, pins, setPins, fi
               <button
                 key={name}
                 aria-pressed={name === view}
+                aria-label={name}
                 onClick={() => {
                   setView(name);
                   if (!views[name].some((c) => c.key === field)) {
-                    setSort(name === "Hardware & Config" ? "peakVramMib" : "qualityPct");
-                    setAsc(name === "Hardware & Config");
+                    setSort(
+                      name === "Hardware & Telemetry"
+                        ? "peakVramMib"
+                        : name === "Overview"
+                          ? "qualityPct"
+                          : "agenticPct",
+                    );
+                    setAsc(name === "Hardware & Telemetry");
                   }
                 }}
               >
-                {name}
+                <span>{name}</span>
+                <span className="compactView">
+                  {name === "Overview" ? name : name === "7-Suite Breakdown" ? "7 Suites" : "Hardware"}
+                </span>
               </button>
             ))}
           </div>
@@ -232,15 +231,16 @@ export function Leaderboard({ rows, selected, select, inspect, pins, setPins, fi
           </div>
         </div>
         {rows.length ? (
-          <table className={view === "7-Suite Breakdown" ? "breakdown" : ""} aria-label={view}>
+          <table className={view === "Overview" ? undefined : "detailTable"} aria-label={view}>
             <thead>
               <tr>
-                <th>Rank</th>
+                <th aria-label="Rank">#</th>
                 <th>Engine</th>
                 {columns.map(({ key, name }) =>
                   isMetric(key) ? (
                     <th
                       key={key}
+                      title={lower(key) ? "Lower is better" : "Higher is better"}
                       aria-sort={key === field ? (ascending ? "ascending" : "descending") : "none"}
                     >
                       <button
@@ -265,8 +265,13 @@ export function Leaderboard({ rows, selected, select, inspect, pins, setPins, fi
                 return (
                   <tr
                     key={r.id}
-                    style={signature(r)}
-                    className={selected === r ? "selected" : ""}
+                    className={active === r ? "selected" : ""}
+                    onMouseEnter={() => highlight(r)}
+                    onMouseLeave={() => highlight(null)}
+                    onFocus={(e) => {
+                      if (e.target.matches(":focus-visible")) highlight(r);
+                    }}
+                    onBlur={() => highlight(null)}
                     onClick={() => inspect(r)}
                   >
                     <td>
@@ -287,24 +292,19 @@ export function Leaderboard({ rows, selected, select, inspect, pins, setPins, fi
                       </div>
                     </td>
                     <td>
-                      <button
-                        className="engine"
-                        aria-pressed={selected === r}
-                        title="Highlight in both charts"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          select(r);
-                        }}
-                      >
-                        <Engine row={r} />
-                        <small>
-                          {r.engineVersion} {view === "Overview" && <span>{r.quant}</span>}
-                        </small>
-                        {!r.conforming && <small className="bad">Nonconforming</small>}
+                      <button className="engine" aria-label={"View receipt for " + r.engine}>
+                        <EngineLogo row={r} size={24} />
+                        <span>
+                          <strong>{r.engine}</strong>
+                          <small title={r.engineVersion + " · " + r.quant}>
+                            {r.engineVersion} · {r.quant}
+                          </small>
+                          {!r.conforming && <small className="bad">Nonconforming</small>}
+                        </span>
                       </button>
                     </td>
                     {columns.map(({ key, name }) => (
-                      <td key={key} data-label={name}>
+                      <td key={key} data-label={name} className={key === "proof" ? "proofCell" : undefined}>
                         {key === "proof" ? (
                           <button
                             className="chip"
@@ -315,7 +315,12 @@ export function Leaderboard({ rows, selected, select, inspect, pins, setPins, fi
                             {r.receiptSha256.slice(0, 8) || "Inspect"}
                           </button>
                         ) : isMetric(key) ? (
-                          <Measurement row={r} field={key} column={rankings.get(key)!} view={view} />
+                          <Measurement
+                            row={r}
+                            field={key}
+                            column={rankings.get(key)!}
+                            sorted={field === key}
+                          />
                         ) : (
                           r[key]
                         )}
@@ -336,7 +341,9 @@ export function Leaderboard({ rows, selected, select, inspect, pins, setPins, fi
         )}
         <div className="tableFoot">
           <Icon name="pin" size={15} />
-          Pin two engines to compare. Select an engine to highlight it or a digest to inspect the receipt.
+          Pin two engines to compare
+          <span className="footHint">· &nbsp; Select a row to inspect its receipt</span>
+          <span className="bestKey">Column leader</span>
         </div>
       </div>
     </section>

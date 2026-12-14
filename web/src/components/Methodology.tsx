@@ -3,7 +3,6 @@ import { Command, core, Icon, Modal, repo } from "./UI";
 
 export const suites = [
   {
-    icon: "agent",
     label: "Agentic SWE",
     key: "agenticPct",
     name: "Agentic Coding + Tools",
@@ -27,7 +26,6 @@ export const suites = [
     ],
   },
   {
-    icon: "code",
     label: "HumanEval+",
     key: "humanevalPct",
     name: "EvalPlus HumanEval+",
@@ -52,7 +50,6 @@ export const suites = [
     ],
   },
   {
-    icon: "function",
     label: "BFCL v3",
     key: "bfclPct",
     name: "BFCL v3 Function Calling",
@@ -77,8 +74,7 @@ export const suites = [
     ],
   },
   {
-    icon: "ruler",
-    label: "RULER 32K/128K",
+    label: "RULER",
     key: "rulerPct",
     name: "NVIDIA RULER Long Context",
     mode: "32K & 128K",
@@ -100,7 +96,6 @@ export const suites = [
     ],
   },
   {
-    icon: "math",
     label: "MATH + GPQA",
     key: "reasoningPct",
     name: "MATH-500 & GPQA Diamond",
@@ -121,8 +116,7 @@ export const suites = [
     ],
   },
   {
-    icon: "layers",
-    label: "Everyday (IFEval/MMLU)",
+    label: "Everyday",
     key: "everydayPct",
     name: "Everyday Writing & General Knowledge",
     mode: "53 core / 720 full",
@@ -149,8 +143,7 @@ export const suites = [
     ],
   },
   {
-    icon: "thread",
-    label: "Serving",
+    label: "C=4 tok/s",
     key: "c4AggTps",
     name: "Multi-Thread Serving & Hardware Telemetry",
     mode: "Concurrent requests",
@@ -196,47 +189,42 @@ export function Methodology() {
   return (
     <section id="methodology">
       <div className="sectionTitle">
-        <h2>
-          <Icon name="layers" size={21} /> Methodology
-        </h2>
+        <h2>Methodology</h2>
         <a href={repo + "/blob/main/truetok/suites.py"} target="_blank" rel="noreferrer">
           Suite source <Icon name="external" size={15} />
         </a>
       </div>
       <p className="overview">
-        The seven official suites cover quality and serving performance. Composite quality averages the six
-        quality pass rates with equal weight. Suite 7 measures concurrent serving and hardware telemetry. Solo
-        speed averages median decode rates from HumanEval+, RULER, reasoning and everyday tasks.
+        Composite quality gives equal weight to the six quality suites. Solo throughput averages the median
+        decode rates for HumanEval+, RULER, reasoning and everyday tasks. The seventh suite measures
+        concurrent serving and hardware use.
       </p>
       <div className="suites">
-        {suites.map(({ icon, name, mode, summary, details }, i) => (
-          <details className={i === 6 ? "panel suite serving" : "panel suite"} key={name}>
+        {suites.map(({ name, mode, summary, details }, i) => (
+          <details className="suite" key={name}>
             <summary>
-              <span className="suiteHead">
-                <Icon name={icon} size={21} />
-                <small>
-                  Suite {i + 1} · {mode}
-                </small>
-                <Icon name="plus" size={17} />
-              </span>
+              <small>0{i + 1}</small>
               <strong>{name}</strong>
-              <span>{summary}</span>
+              <span>{mode}</span>
+              <Icon name="plus" size={16} />
             </summary>
-            {details.map(([title, text]) => (
-              <div className="suiteDetail" key={title}>
-                <h3>{title}</h3>
-                <p>{text}</p>
-              </div>
-            ))}
+            <div className="suiteDetail">
+              <p className="compactMode">{mode}</p>
+              <p>{summary}</p>
+              {details.map(([title, text]) => (
+                <div key={title}>
+                  <h3>{title}</h3>
+                  <p>{text}</p>
+                </div>
+              ))}
+            </div>
           </details>
         ))}
       </div>
       <div className="sectionTitle">
-        <h2>
-          <Icon name="shield" size={21} /> Conformance &amp; Anti-Gaming
-        </h2>
+        <h2>Conformance checks</h2>
       </div>
-      <div className="panel rules">
+      <div className="rules">
         {rules.map(([title, text]) => (
           <div key={title}>
             <h3>{title}</h3>

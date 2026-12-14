@@ -1,83 +1,74 @@
-import { useState, type CSSProperties } from "react";
+import { useState } from "react";
 import type { ReceiptRow } from "../types";
 
 export type ChartProps = {
   rows: ReceiptRow[];
   selected: ReceiptRow | null;
+  active: ReceiptRow | null;
   select: (row: ReceiptRow) => void;
+  highlight: (row: ReceiptRow | null) => void;
 };
 
-const colors: Record<string, string> = {
-  qwen4_fast: "#3ECF8E",
-  tqLLM: "#60A5FA",
-  Strata: "#F59E0B",
-  "llama.cpp": "#A78BFA",
-  QEngine: "#F472B6",
-  Betelgeuse: "#22D3EE",
-  Basalt: "#FB7185",
-  vLLM: "#38BDF8",
-  SGLang: "#C084FC",
+// Filled silhouettes on a 24-unit grid keep the marks legible at badge size.
+const marks: Record<string, string> = {
+  qwen4_fast: "M3 3h12L9 10h6L4 22l3-9H1L9 6H3zm14 0h6l-6 7h-6zm0 9h5L10 22z",
+  tqllm: "M2 3h20v4H2zm4 6h4v12H6zm6 1h10v9h-2l2 3h-4l-2-3h-4zm3 3v3h4v-3z",
+  strata:
+    "M1 7l11-5 11 5-11 5zm0 5 3.5-1.6L12 14l7.5-3.6L23 12l-11 5zm0 5 3.5-1.6L12 19l7.5-3.6L23 17l-11 5z",
+  "llama.cpp": "M2 2h2l2 3h1l1-3h2v4l4 2v3H9v2h10l3-3v6l-2 1v5h-3v-4H8v4H5v-6L2 9zm4 5v2h2V7z",
+  betelgeuse:
+    "M12 0l2.3 7.6L21 3l-4.6 6.7L24 12l-7.6 2.3L21 21l-6.7-4.6L12 24l-2.3-7.6L3 21l4.6-6.7L0 12l7.6-2.3L3 3l6.7 4.6z",
+  qengine:
+    "M11 1a10 10 0 1 0 5 18.7l4 4 3-3-4-4A10 10 0 0 0 11 1m0 4a6 6 0 1 1 0 12 6 6 0 1 1 0-12m-1 4h6v4h-6z",
+  ollama:
+    "M5 9Q2-5 10 6h4q8-11 5 3C28 26-4 26 5 9m2 4a1.5 1.5 0 1 0 3 0 1.5 1.5 0 1 0-3 0m7 0a1.5 1.5 0 1 0 3 0 1.5 1.5 0 1 0-3 0m-4 3 2 3 2-3z",
+  koboldcpp: "M2 2l7 4v5l9-9h5L13 12l10 10h-6l-8-8v8H4V10z",
+  basalt: "M2 8l5-3v15l-5-3zm7-4 5-3v19l-5 3zm7 4 5-3v12l-5 3z",
+  vllm: "M1 4h6l5 11-3 7zm9 0h5l-2.5 6zm7 0h6l-8 18h-4z",
+  sglang: "M7 3h16l-3 4H9l-2 3h14l-6 11H1l3-4h9l2-3H1z",
+  exllamav3: "M2 3h6l4 6 4-6h6l-7 9 7 9h-6l-4-6-4 6H2l7-9z",
 };
 
-export function signature({ engine }: ReceiptRow) {
-  const hash = Array.from(engine).reduce((h, ch) => (h * 31 + ch.charCodeAt(0)) >>> 0, 0);
-  return { "--engine": colors[engine] ?? `hsl(${hash % 360} 80% 68%)` } as CSSProperties;
-}
-
-export function EngineLogo({ row, size = 16 }: { row: ReceiptRow; size?: number }) {
-  const [failed, setFailed] = useState(false);
-  const initials = row.engine
-    .replace(/[^A-Za-z0-9]/g, "")
-    .slice(0, 2)
-    .toUpperCase();
-  if (row.logoUrl && !failed) {
-    return (
-      <img
-        src={row.logoUrl}
-        alt=""
-        width={size}
-        height={size}
-        loading="lazy"
-        onError={() => setFailed(true)}
-        style={{
-          width: size,
-          height: size,
-          borderRadius: 4,
-          objectFit: "cover",
-          flexShrink: 0,
-          border: "1px solid color-mix(in srgb, var(--engine) 55%, transparent)",
-          background: "var(--surface)",
-        }}
-      />
-    );
-  }
+export function EngineLogo({ row, size = 22 }: { row: ReceiptRow; size?: number }) {
+  const [loaded, setLoaded] = useState("");
+  const [failed, setFailed] = useState("");
+  const path = marks[row.engine.trim().toLowerCase()];
   return (
-    <span
-      aria-hidden="true"
-      style={{
-        display: "inline-flex",
-        alignItems: "center",
-        justifyContent: "center",
-        width: size,
-        height: size,
-        borderRadius: 4,
-        flexShrink: 0,
-        fontSize: Math.max(8, Math.round(size * 0.56)),
-        fontWeight: 700,
-        letterSpacing: "-0.03em",
-        color: "var(--bg)",
-        background: "var(--engine)",
-      }}
-    >
-      {initials || "•"}
+    <span className="mark" style={{ width: size, height: size }} aria-hidden="true">
+      {row.logoUrl && failed !== row.logoUrl && (
+        <img
+          key={row.logoUrl}
+          src={row.logoUrl}
+          alt=""
+          hidden={loaded !== row.logoUrl}
+          onLoad={({ currentTarget: image }) => {
+            if (image.complete && image.naturalWidth > 0) setLoaded(row.logoUrl);
+          }}
+          onError={() => setFailed(row.logoUrl)}
+        />
+      )}
+      {(!row.logoUrl || failed === row.logoUrl || loaded !== row.logoUrl) && (
+        <svg viewBox="0 0 24 24" fill="currentColor" fillRule="evenodd">
+          {path ? (
+            <path d={path} />
+          ) : (
+            <>
+              <path d="M1 9V1h8v2H3v6zm22 6v8h-8v-2h6v-6z" />
+              <text x="12" y="18" textAnchor="middle" fontSize="16" fontWeight="700">
+                {row.engine.match(/[a-z0-9]/i)?.[0].toUpperCase() ?? "K"}
+              </text>
+            </>
+          )}
+        </svg>
+      )}
     </span>
   );
 }
 
 export function Engine({ row }: { row: ReceiptRow }) {
   return (
-    <span className="identity" style={signature(row)}>
-      <EngineLogo row={row} size={17} />
+    <span className="identity">
+      <EngineLogo row={row} />
       {row.engine}
     </span>
   );

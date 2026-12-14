@@ -121,15 +121,13 @@ export function loadReceipts(): ReceiptRow[] {
     const deployCmd = String(g(rec, "engine", "deploy_cmd") ?? "").trim();
     const engineRepo = String(g(rec, "engine", "repo") ?? "").trim() || defaults?.repo || "";
     const explicitLogo = String(g(rec, "engine", "logo_url") ?? "").trim();
-    const ghOwner = engineRepo.match(/github\.com\/([^/]+)/i)?.[1] ?? "";
-    const logoUrl = explicitLogo || (ghOwner ? `https://github.com/${ghOwner}.png?size=64` : "");
     rows.push({
       id: sha.slice(0, 12) || path,
       sourceFile: path.replace(/^\.\//, ""),
       engine,
       engineVersion: String(g(rec, "engine", "version") ?? "?"),
       engineRepo,
-      logoUrl,
+      logoUrl: explicitLogo,
       hfUrl: hfUrl || (isQwen4 ? defaults?.hfUrl ?? ggufUrl : ""),
       deployCmd: deployCmd || (isQwen4 ? defaults?.deployCmd ?? "" : ""),
       launchCmd: String(g(rec, "engine", "launch_cmd") ?? ""),
