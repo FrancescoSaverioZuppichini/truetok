@@ -42,9 +42,10 @@ export function loadReceipts(): ReceiptRow[] {
         ? Math.round((suitePcts.reduce((a, b) => a + b, 0) / suitePcts.length) * 100) / 100
         : num(t0q.pass_pct);
 
-    const decCands = [ag, he, bf, ru, re, ev]
+    // Average only streaming text suites for soloTps (excludes buffered tool_calls bursts)
+    const decCands = [he, ru, re, ev]
       .map((s) => num(s.median_decode_tps))
-      .filter((x): x is number => x !== null && x > 0);
+      .filter((x): x is number => x !== null && x > 0 && x < 20000);
     const soloTps =
       decCands.length > 0
         ? Math.round((decCands.reduce((a, b) => a + b, 0) / decCands.length) * 100) / 100
