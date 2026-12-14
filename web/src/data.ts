@@ -18,6 +18,41 @@ function num(v: unknown): number | null {
   return typeof v === "number" && Number.isFinite(v) ? v : null;
 }
 
+const ggufUrl = "https://huggingface.co/unsloth/Qwen4-35B-A3B-GGUF";
+const engineDefaults: Record<string, { repo: string; hfUrl: string; deployCmd: string }> = {
+  qwen4_fast: {
+    repo: "https://github.com/chenwainuo/qwen4_fast",
+    hfUrl: "https://huggingface.co/chenwainuo/Qwen4-35B-A3B-qwen4_fast",
+    deployCmd: "curl -fsSL https://raw.githubusercontent.com/chenwainuo/qwen4_fast/main/install.sh | bash",
+  },
+  tqllm: {
+    repo: "https://github.com/turbo-tan/tqllm",
+    hfUrl: ggufUrl,
+    deployCmd: "pip install tqllm && tqllm serve",
+  },
+  strata: {
+    repo: "https://github.com/Niko1221/Strata",
+    hfUrl: ggufUrl,
+    deployCmd: "curl -fsSL https://github.com/Niko1221/Strata/releases/latest/download/install.sh | sh",
+  },
+  "llama.cpp": {
+    repo: "https://github.com/ggml-org/llama.cpp",
+    hfUrl: ggufUrl,
+    deployCmd: "llama-server -hf unsloth/Qwen4-35B-A3B-GGUF:UD-IQ4_XS --jinja",
+  },
+  betelgeuse: {
+    repo: "https://github.com/Betelgeuse-AI/Betelgeuse",
+    hfUrl: ggufUrl,
+    deployCmd: "curl -fsSL https://github.com/Betelgeuse-AI/Betelgeuse/releases/latest/download/install.sh | sh",
+  },
+  qengine: {
+    repo: "https://github.com/bpx03/QEngine",
+    hfUrl: "https://huggingface.co/bpx03/Qwen4-35B-A3B-KF4-DenseINT8-QEngine",
+    deployCmd:
+      "git clone https://github.com/bpx03/QEngine && cd QEngine && cmake -B build && cmake --build build --target qflash_q35 -j",
+  },
+};
+
 export function loadReceipts(): ReceiptRow[] {
   const rows: ReceiptRow[] = [];
   for (const [path, rec] of Object.entries(rawModules)) {
@@ -77,18 +112,27 @@ export function loadReceipts(): ReceiptRow[] {
     );
 
     const sha = String(rec.receipt_sha256 ?? "");
+    const engine = String(g(rec, "engine", "name") ?? "unknown");
+    const model = String(g(rec, "model", "name") ?? "unknown");
+    const defaults = engineDefaults[engine.trim().toLowerCase()];
+    const isQwen4 = /\bQwen4-35B-A3B\b/i.test(model);
+    // Keep presentation defaults separate from the sealed receipt.
+    const hfUrl = String(g(rec, "model", "hf_url") ?? "").trim();
+    const deployCmd = String(g(rec, "engine", "deploy_cmd") ?? "").trim();
     rows.push({
       id: sha.slice(0, 12) || path,
       sourceFile: path.replace(/^\.\//, ""),
-      engine: String(g(rec, "engine", "name") ?? "unknown"),
+      engine,
       engineVersion: String(g(rec, "engine", "version") ?? "?"),
-      engineRepo: String(g(rec, "engine", "repo") ?? ""),
+      engineRepo: String(g(rec, "engine", "repo") ?? "").trim() || defaults?.repo || "",
+      hfUrl: hfUrl || (isQwen4 ? defaults?.hfUrl ?? ggufUrl : ""),
+      deployCmd: deployCmd || (isQwen4 ? defaults?.deployCmd ?? "" : ""),
       launchCmd: String(g(rec, "engine", "launch_cmd") ?? ""),
       drafter: String(g(rec, "engine", "drafter") ?? "none"),
       gpu: String(g(rec, "hardware", "gpu_name") ?? "unknown"),
       vramTotalMib: num(g(rec, "hardware", "vram_total_mib")) ?? 0,
       powerLimitW: num(g(rec, "hardware", "power_limit_w")) ?? 0,
-      model: String(g(rec, "model", "name") ?? "unknown"),
+      model,
       quant: String(g(rec, "model", "quant") ?? "unknown"),
       kvDtype: String(g(rec, "model", "kv_dtype") ?? "unknown"),
       profile: String(rec.profile ?? "default"),

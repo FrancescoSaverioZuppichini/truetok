@@ -110,6 +110,7 @@ def _cmd_run(args: argparse.Namespace) -> int:
             "name": args.engine,
             "version": args.engine_version,
             "repo": args.engine_repo,
+            "logo_url": args.engine_logo,
             "launch_cmd": args.launch_cmd,
             "deploy_cmd": args.deploy_cmd,
             "drafter": args.drafter,
@@ -224,6 +225,7 @@ def _cmd_eval(args: argparse.Namespace) -> int:
             "name": args.engine,
             "version": args.engine_version,
             "repo": args.engine_repo,
+            "logo_url": args.engine_logo,
             "launch_cmd": args.launch_cmd,
             "deploy_cmd": args.deploy_cmd,
             "drafter": args.drafter,
@@ -321,6 +323,7 @@ def build_parser() -> argparse.ArgumentParser:
     r.add_argument("--engine", default="unknown", help="Engine name (e.g. qwen4_fast, strata, llama.cpp, basalt, vllm, omlx)")
     r.add_argument("--engine-version", default="unknown", help="Exact git commit SHA or release tag")
     r.add_argument("--engine-repo", default="", help="Engine repository URL")
+    r.add_argument("--engine-logo", default="", help="Optional engine logo URL or asset path")
     r.add_argument("--launch-cmd", default="", help="Exact reproducible launch command")
     r.add_argument("--deploy-cmd", default="", help="One-line install/deploy command")
     r.add_argument("--model-hf", default="", help="HuggingFace model/weights URL")
@@ -358,6 +361,7 @@ def build_parser() -> argparse.ArgumentParser:
     e.add_argument("--engine", default="unknown")
     e.add_argument("--engine-version", default="unknown")
     e.add_argument("--engine-repo", default="")
+    e.add_argument("--engine-logo", default="")
     e.add_argument("--launch-cmd", default="")
     e.add_argument("--deploy-cmd", default="")
     e.add_argument("--model-hf", default="")

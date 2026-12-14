@@ -4,7 +4,7 @@ import { Command, core, Icon, Modal, repo } from "./UI";
 export const suites = [
   {
     icon: "agent",
-    label: "Agentic coding",
+    label: "Agentic SWE",
     key: "agenticPct",
     name: "Agentic Coding + Tools",
     mode: "Thinking ON",
@@ -78,7 +78,7 @@ export const suites = [
   },
   {
     icon: "ruler",
-    label: "RULER",
+    label: "RULER 32K/128K",
     key: "rulerPct",
     name: "NVIDIA RULER Long Context",
     mode: "32K & 128K",
@@ -122,7 +122,7 @@ export const suites = [
   },
   {
     icon: "layers",
-    label: "IFEval + MMLU-Pro",
+    label: "Everyday (IFEval/MMLU)",
     key: "everydayPct",
     name: "Everyday Writing & General Knowledge",
     mode: "53 core / 720 full",
@@ -133,13 +133,17 @@ export const suites = [
         "Instruction Following (IFEval)",
         <>
           Core draws 25 real-world prompts (emails, summaries, itineraries, structured rewrites) from{" "}
-          <code>google/IFEval</code> with strict programmatic checks across 24 deterministic rules (word/sentence/paragraph counts, JSON/bullet format, forbidden/required keywords, casing, punctuation) — zero LLM-as-a-judge.
+          <code>google/IFEval</code> with strict programmatic checks across 24 deterministic rules
+          (word/sentence/paragraph counts, JSON/bullet format, forbidden/required keywords, casing,
+          punctuation) — zero LLM-as-a-judge.
         </>,
       ],
       [
         "General Knowledge (MMLU-Pro)",
         <>
-          Core draws 28 10-choice questions equally across 7 non-STEM domains (Law, Business, Economics, Health, History, Psychology, Philosophy) from <code>TIGER-Lab/MMLU-Pro</code> to catch world-knowledge drift that coding benchmarks miss.
+          Core draws 28 10-choice questions equally across 7 non-STEM domains (Law, Business, Economics,
+          Health, History, Psychology, Philosophy) from <code>TIGER-Lab/MMLU-Pro</code> to catch
+          world-knowledge drift that coding benchmarks miss.
         </>,
       ],
     ],
@@ -148,8 +152,8 @@ export const suites = [
     icon: "thread",
     label: "Serving",
     key: "c4AggTps",
-    name: "Multi-Thread Serving",
-    mode: "C=1, 4, 8",
+    name: "Multi-Thread Serving & Hardware Telemetry",
+    mode: "Concurrent requests",
     summary: "Stream simultaneous OpenAI requests and compare aggregate throughput with a single stream.",
     details: [
       ["Throughput", "Report aggregate tok/s and the scaling factor (× vs C=1) at each concurrency level."],
@@ -193,35 +197,30 @@ export function Methodology() {
     <section id="methodology">
       <div className="sectionTitle">
         <h2>
-          <Icon name="layers" size={21} /> Benchmark suites
+          <Icon name="layers" size={21} /> Methodology
         </h2>
         <a href={repo + "/blob/main/truetok/suites.py"} target="_blank" rel="noreferrer">
           Suite source <Icon name="external" size={15} />
         </a>
       </div>
-      <div className="overview">
-        <p>
-          A faster kernel can change the answer. Quantization drift can break a unit test, a chat template can
-          misformat a tool call, and a model can spend its entire token budget in a <code>&lt;think&gt;</code>{" "}
-          loop. truetok measures correctness and speed on the same tasks.
-        </p>
-        <p>
-          A short, single-stream test can also miss KV-cache degradation at 128K or rising latency under load.
-          Five suites contribute equally to the quality score. The sixth measures how serving throughput and
-          latency change as requests overlap.
-        </p>
-      </div>
+      <p className="overview">
+        The seven official suites cover quality and serving performance. Composite quality averages the six
+        quality pass rates with equal weight. Suite 7 measures concurrent serving and hardware telemetry. Solo
+        speed averages median decode rates from HumanEval+, RULER, reasoning and everyday tasks.
+      </p>
       <div className="suites">
-        {suites.map(({ icon, name, mode, summary, details }) => (
-          <details className="panel suite" key={name}>
+        {suites.map(({ icon, name, mode, summary, details }, i) => (
+          <details className={i === 6 ? "panel suite serving" : "panel suite"} key={name}>
             <summary>
               <span className="suiteHead">
                 <Icon name={icon} size={21} />
-                <small>{mode}</small>
+                <small>
+                  Suite {i + 1} · {mode}
+                </small>
                 <Icon name="plus" size={17} />
               </span>
               <strong>{name}</strong>
-              {summary}
+              <span>{summary}</span>
             </summary>
             {details.map(([title, text]) => (
               <div className="suiteDetail" key={title}>
@@ -234,7 +233,7 @@ export function Methodology() {
       </div>
       <div className="sectionTitle">
         <h2>
-          <Icon name="shield" size={21} /> How conformance &amp; anti-gaming works
+          <Icon name="shield" size={21} /> Conformance &amp; Anti-Gaming
         </h2>
       </div>
       <div className="panel rules">

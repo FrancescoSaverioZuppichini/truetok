@@ -1,14 +1,11 @@
 import type { ReceiptRow } from "./types";
 
-export const axes = {
-  soloTps: "Solo tok/s",
-  c4AggTps: "Multi-Thread C=4",
-  warmTtftMs: "Warm Next-Turn TTFT",
-  tpsPerWatt: "tok/s/W",
-};
-export type Axis = keyof typeof axes;
+export type Axis = "soloTps" | "c4AggTps" | "warmTtftMs" | "tpsPerWatt";
 export type Metric =
   | Axis
+  | "coldPrefillTps"
+  | "meanPowerW"
+  | "emptyAnswerCount"
   | "qualityPct"
   | "peakVramMib"
   | "c8AggTps"
@@ -19,10 +16,17 @@ export type Metric =
   | "reasoningPct"
   | "everydayPct";
 
-export const lower = (key: Metric) => key === "warmTtftMs" || key === "peakVramMib";
+export const lower = (key: Metric) =>
+  ["warmTtftMs", "peakVramMib", "meanPowerW", "emptyAnswerCount"].includes(key);
 export const fmt = (v: number | null, digits = 1) => (v === null ? "—" : v.toFixed(digits));
-export const metric = (r: ReceiptRow, key: Metric) =>
-  key === "peakVramMib" ? (r.peakVramMib > 0 ? r.peakVramMib / 1024 : null) : r[key];
+
+export function metric(r: ReceiptRow, key: Metric) {
+  if (key === "peakVramMib") return r.peakVramMib > 0 ? r.peakVramMib / 1024 : null;
+  if (key === "meanPowerW" || key === "c8AggTps" || key === "c4AggTps") {
+    return (r[key] ?? 0) > 0 ? r[key] : null;
+  }
+  return r[key];
+}
 
 export function compare(key: Metric, asc: boolean) {
   return (a: ReceiptRow, b: ReceiptRow) => {
@@ -33,10 +37,10 @@ export function compare(key: Metric, asc: boolean) {
   };
 }
 
-export function points(rows: ReceiptRow[], axis: Axis) {
+export function points(rows: ReceiptRow[], axis: Axis, score: (row: ReceiptRow) => number | null) {
   return rows.flatMap((row) => {
-    const x = row[axis],
-      y = row.qualityPct;
+    const x = metric(row, axis),
+      y = score(row);
     return x === null || y === null ? [] : [{ row, x, y }];
   });
 }

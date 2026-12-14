@@ -4,6 +4,19 @@ export const repo = "https://github.com/chenwainuo/truetok";
 export const core = "truetok eval --tier core";
 
 const paths = {
+  trophy: "M6 3h12v6a6 6 0 0 1-12 0zM6 5H2q0 7 5 7m11-7h4q0 7-5 7m-5 3v4m-4 2h8m-6-2h4",
+  bolt: "M14 2 4 14h7l-1 8 10-12h-7z",
+  box: "m12 2 9 5v10l-9 5-9-5V7zM3 7l9 5 9-5m-9 5v10M8 4.5l9 5",
+  cpu: "M5 5h14v14H5zM9 9h6v6H9zM9 2v3m6-3v3M9 19v3m6-3v3M2 9h3m-3 6h3M19 9h3m-3 6h3",
+  gpu: "M2 5h20v12H2zM6 17v2h10v-2M11 11a3 3 0 1 1-6 0 3 3 0 0 1 6 0m3-2h5m-5 4h5",
+  scatter:
+    "M3 3v18h18M10 14a1.5 1.5 0 1 1-3 0 1.5 1.5 0 1 1 3 0m5-6a1.5 1.5 0 1 1-3 0 1.5 1.5 0 0 1 3 0m6-3a1.5 1.5 0 1 1-3 0 1.5 1.5 0 1 1 3 0m-2 10a1.5 1.5 0 1 1-3 0 1.5 1.5 0 0 1 3 0",
+  bars: "M3 3v18h18M7 5h14v2H7zm0 5h10v2H7zm0 5h6v2H7z",
+  book: "M12 6Q7 3 2 5v14q5-2 10 1 5-3 10-1V5q-5-2-10 1v14",
+  down: "m6 9 6 6 6-6",
+  sort: "m8 9 4-4 4 4m0 6-4 4-4-4",
+  target:
+    "M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0m-4 0a6 6 0 1 1-12 0 6 6 0 1 1 12 0m-5 0a1 1 0 1 1-2 0 1 1 0 1 1 2 0",
   timer: "M20 14a8 8 0 1 1-16 0 8 8 0 1 1 16 0M9 2h6m-3 0v4m0 8 3-4m3-2 2-2",
   chart: "M4 20V10h3v10zm6.5 0V4h3v16zm6.5 0V7h3v13z",
   layers: "m12 3 10 5-10 5L2 8zm-10 9 10 5 10-5M2 16l10 5 10-5",

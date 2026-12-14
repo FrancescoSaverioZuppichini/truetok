@@ -1,147 +1,304 @@
-import { useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
+import { fmt, lower, frontier, points, type Axis } from "../metrics";
 import type { ReceiptRow } from "../types";
-import { axes, fmt, lower, frontier, points, type Axis } from "../metrics";
+import { signature, type ChartProps } from "./Engines";
 import { Icon } from "./UI";
 
-interface Props {
-  rows: ReceiptRow[];
-  selected: ReceiptRow;
-  select: (row: ReceiptRow) => void;
+const overall = { y: "Composite quality", score: (row: ReceiptRow) => row.qualityPct };
+const presets = {
+  soloTps: { tab: "Overall × Solo", x: "Solo throughput (tok/s)", ...overall },
+  c4AggTps: { tab: "Overall × C=4", x: "Multi-Thread C=4 throughput (tok/s)", ...overall },
+  warmTtftMs: {
+    tab: "Coding × Warm TTFT",
+    x: "Warm next-turn TTFT (ms)",
+    y: "Coding average",
+    score: ({ agenticPct, humanevalPct, bfclPct }: ReceiptRow) =>
+      agenticPct === null || humanevalPct === null || bfclPct === null
+        ? null
+        : (agenticPct + humanevalPct + bfclPct) / 3,
+  },
+  tpsPerWatt: {
+    tab: "Everyday × tok/s/W",
+    x: "Efficiency (tok/s/W)",
+    y: "Everyday · IFEval + MMLU-Pro",
+    score: (row: ReceiptRow) => row.everydayPct,
+  },
+};
+
+function median(values: number[]) {
+  values.sort((a, b) => a - b);
+  return (values[Math.floor((values.length - 1) / 2)] + values[Math.floor(values.length / 2)]) / 2;
 }
 
-export function ParetoChart({ rows, selected, select }: Props) {
-  const [axis, setAxis] = useState<Axis>("soloTps");
-  const [hover, setHover] = useState<ReceiptRow | null>(null);
-  const pts = points(rows, axis);
-  const best = frontier(pts, axis);
-  const focus = pts.find((p) => p.row === hover) ?? pts.find((p) => p.row === selected);
-  const digits = axis === "tpsPerWatt" ? 3 : 1;
-  const unit = axis === "warmTtftMs" ? "ms" : axis === "tpsPerWatt" ? "tok/s/W" : "tok/s";
-  const max = Math.max(...pts.map((p) => p.x), 0);
-  const step = max > 0 ? 10 ** Math.floor(Math.log10(max)) / 2 : 1;
-  const ceiling = Math.ceil((max * 1.15) / step) * step || 1;
-  const floor = Math.max(0, Math.floor((Math.min(...pts.map((p) => p.y), 100) - 12) / 20) * 20);
-  const sx = (x: number) => 48 + 680 * (lower(axis) ? 1 - x / ceiling : x / ceiling);
-  const sy = (y: number) => 14 + (192 * (100 - y)) / (100 - floor);
-  const path = best
-    .map(({ x, y }, i) => (i ? "V" + sy(y) + "H" + sx(x) : "M" + sx(x) + "," + sy(y)))
+function niceCeil(n: number) {
+  if (n <= 0) return 1;
+  const magnitude = 10 ** Math.floor(Math.log10(n));
+  const step = magnitude / (n < 3 * magnitude ? 2 : 1);
+  return Math.ceil(n / step) * step;
+}
+
+type Rect = { x: number; y: number; w: number; h: number };
+const overlaps = (a: Rect, b: Rect) =>
+  a.x < b.x + b.w + 4 && b.x < a.x + a.w + 4 && a.y < b.y + b.h + 4 && b.y < a.y + a.h + 4;
+
+type Dot = ReturnType<typeof points>[number];
+
+// Reserve markers and corner captions first. Prefer a short side label, then
+// search around the point. Extend the plot for very dense sets of receipts.
+function layout(dots: Dot[], edge: Dot[], width: number, height: number, compact: boolean) {
+  const occupied: Rect[] = [
+    ...dots.map(({ x, y }) => ({ x: x - 10, y: y - 10, w: 20, h: 20 })),
+    { x: 0, y: 0, w: compact ? 108 : 150, h: 32 },
+    { x: width - (compact ? 110 : 260), y: 0, w: compact ? 110 : 260, h: 32 },
+    { x: 0, y: height - 32, w: 75, h: 32 },
+    { x: width - 160, y: height - 32, w: 160, h: 32 },
+  ];
+  // In screen coordinates each frontier segment runs down and to the right.
+  function coversFrontier(box: Rect) {
+    return edge.some((end, i) => {
+      if (!i) return false;
+      const start = edge[i - 1];
+      const left = Math.max(start.x, box.x - 4);
+      const right = Math.min(end.x, box.x + box.w + 4);
+      if (left > right) return false;
+      const slope = (end.y - start.y) / (end.x - start.x);
+      const lineY = (x: number) => start.y + slope * (x - start.x);
+      return lineY(left) < box.y + box.h + 4 && lineY(right) > box.y - 4;
+    });
+  }
+  return dots.map(({ x, y, row }) => {
+    const w = Math.min(width, Math.max(compact ? 100 : 118, row.engine.length * 8 + 16));
+    const h = compact ? 39 : 45;
+    const candidates: Rect[] = [];
+    const index = edge.findIndex((p) => p.row === row);
+    const centered = Math.max(0, Math.min(width - w, x - w / 2));
+    if (index >= 0) {
+      // Leave the sloping frontier visible between its two endpoints.
+      const below = index === edge.length - 1 && index > 0;
+      candidates.push({ x: centered, y: below ? y + 16 : y - 16 - h, w, h });
+    }
+    for (const offset of [0, -h / 2, h / 2]) {
+      for (const left of [x + 16, x - 16 - w]) {
+        candidates.push({ x: left, y: y - h / 2 + offset, w, h });
+      }
+    }
+    for (const top of [y - h - 16, y + 16]) {
+      candidates.push({ x: centered, y: top, w, h });
+    }
+    const fits = (box: Rect) =>
+      box.x >= 0 &&
+      box.x + w <= width &&
+      box.y >= 0 &&
+      box.y + h <= height &&
+      !occupied.some((other) => overlaps(box, other));
+    let label = candidates.find((box) => fits(box) && !coversFrontier(box)) ?? candidates.find(fits);
+    if (!label) {
+      let distance = Infinity;
+      for (let left = 0; left <= width - w; left += 4) {
+        for (let top = 0; top <= height - h; top += 4) {
+          const box = { x: left, y: top, w, h };
+          const d = Math.hypot(left + w / 2 - x, top + h / 2 - y);
+          if (d < distance && fits(box)) {
+            label = box;
+            distance = d;
+          }
+        }
+      }
+    }
+    if (label) occupied.push(label);
+    return label;
+  });
+}
+
+type DiagramProps = Pick<ChartProps, "selected" | "select"> & {
+  axis: Axis;
+  pts: Dot[];
+};
+
+function Diagram({ pts, selected, select, axis }: DiagramProps) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [width, setWidth] = useState(720);
+  useLayoutEffect(() => {
+    const observer = new ResizeObserver(([entry]) => setWidth(Math.floor(entry.contentRect.width)));
+    observer.observe(ref.current!);
+    return () => observer.disconnect();
+  }, []);
+  const preset = presets[axis];
+  const efficiency = axis === "tpsPerWatt";
+  const compact = width < 530;
+  const yMin = Math.floor(Math.min(...pts.map((p) => p.y)) - 3);
+  const yMax = Math.min(100, Math.ceil(Math.max(...pts.map((p) => p.y)) + 3));
+  const xMax = niceCeil(Math.max(...pts.map((p) => p.x)) * 1.15);
+  const sx = (x: number) => width * (lower(axis) ? 1 - x / xMax : x / xMax);
+  let height = Math.max(compact ? 320 : 286, pts.length * 36);
+  const sy = (y: number) => (height * (yMax - y)) / (yMax - yMin);
+  const positions = () => pts.map((p) => ({ row: p.row, x: sx(p.x), y: sy(p.y) }));
+  const frontierRows = frontier(pts, axis);
+  const edge = () => frontierRows.map((p) => ({ row: p.row, x: sx(p.x), y: sy(p.y) }));
+  let dots = positions();
+  let labels = layout(dots, edge(), width, height, compact);
+  while (width > 0 && labels.some((label) => !label)) {
+    height += 64;
+    dots = positions();
+    labels = layout(dots, edge(), width, height, compact);
+  }
+  const mx = sx(median(pts.map((p) => p.x)));
+  const my = sy(median(pts.map((p) => p.y)));
+  const line = edge()
+    .map((p) => [p.x, p.y].join(","))
     .join(" ");
-  const ticks = Array.from({ length: 6 }, (_, i) => i / 5);
+  const span = xMax / 10 ** Math.floor(Math.log10(xMax));
+  const intervals = span < 3 ? span * 4 : span < 5 ? span * 2 : span;
+  const ticks = Math.round(compact ? intervals / 2 : intervals);
+  const yStep = Math.max(1, Math.ceil((yMax - yMin) / 6));
+  const yTicks = [yMin];
+  for (let y = yMin + yStep; y <= yMax - yStep / 2; y += yStep) yTicks.push(y);
+  yTicks.push(yMax);
+
+  return (
+    <div
+      className="plot"
+      ref={ref}
+      style={{ height }}
+      role="group"
+      aria-label={preset.y + " versus " + preset.x}
+    >
+      <div className="axisY">{preset.y} (%) ↑</div>
+      <svg width="100%" height={height} aria-hidden="true">
+        <defs>
+          <pattern id="targetGrid" width="9" height="9" patternUnits="userSpaceOnUse">
+            <circle cx="1" cy="1" r=".75" fill="var(--accent)" opacity=".16" />
+          </pattern>
+        </defs>
+        <rect width={mx} height={my} fill="var(--skyWash)" />
+        <rect x={mx} width={width - mx} height={my} fill="rgba(62,207,142,0.06)" />
+        <rect x={mx} width={width - mx} height={my} fill="url(#targetGrid)" />
+        <rect y={my} width={mx} height={height - my} fill="var(--wash)" />
+        <rect x={mx} y={my} width={width - mx} height={height - my} fill="var(--amberWash)" />
+        {yTicks.map((y) => (
+          <g key={y}>
+            <path d={`M0 ${sy(y)}h${width}`} stroke="var(--grid)" />
+            <text x={-10} y={sy(y) + 4} textAnchor="end">
+              {y}%
+            </text>
+          </g>
+        ))}
+        {Array.from({ length: ticks + 1 }, (_, i) => {
+          const x = (xMax * i) / ticks;
+          return (
+            <g key={i}>
+              <path d={`M${sx(x)} 0v${height}`} stroke="var(--grid)" />
+              <text x={sx(x)} y={height + 19} textAnchor="middle">
+                {Number(x.toFixed(2))}
+              </text>
+            </g>
+          );
+        })}
+        <path d={`M0 ${my}h${width} M${mx} 0v${height}`} stroke="var(--muted)" strokeDasharray="4 5" />
+        <polyline points={line} className="frontier" fill="none" strokeWidth="2" strokeDasharray="6 4" />
+        {dots.map(({ row, x, y }, i) => {
+          const box = labels[i];
+          if (!box) return null;
+          const endX = Math.max(box.x, Math.min(box.x + box.w, x));
+          const endY = Math.max(box.y, Math.min(box.y + box.h, y));
+          return (
+            Math.hypot(endX - x, endY - y) > 18 && (
+              <line
+                key={row.id}
+                style={signature(row)}
+                stroke="var(--engine)"
+                opacity=".7"
+                x1={x}
+                y1={y}
+                x2={endX}
+                y2={endY}
+              />
+            )
+          );
+        })}
+      </svg>
+      <span className="corner slow">{efficiency ? "Less efficient" : "High quality, slower"}</span>
+      <span className="corner target">
+        <Icon name="target" size={14} />
+        Target zone
+        {!compact && <span> · High quality &amp; {efficiency ? "efficiency" : "high speed"}</span>}
+      </span>
+      <span className="corner trailing">Trailing</span>
+      <span className="corner trade">{efficiency ? "Efficient" : "Fast"}, quality trade-off</span>
+      {dots.map(({ row, x, y }, i) => {
+        const box = labels[i];
+        if (!box) return null;
+        const measurement = fmt(pts[i].x, efficiency ? 3 : 2);
+        const quality = fmt(pts[i].y, 2) + "%";
+        return (
+          <button
+            key={row.id}
+            className="point"
+            aria-pressed={row === selected}
+            style={{ ...signature(row), left: x, top: y }}
+            onClick={() => select(row)}
+            title={`${row.engine} ${row.engineVersion} · ${preset.x} ${measurement} · ${preset.y} ${quality}`}
+          >
+            <i />
+            <span
+              className="pointLabel"
+              style={{
+                left: box.x - x + 12,
+                top: box.y - y + 12,
+                width: box.w,
+                height: box.h,
+              }}
+            >
+              <b>{row.engine}</b>
+              <span>
+                {measurement} · {quality}
+              </span>
+            </span>
+          </button>
+        );
+      })}
+      <div className="axisX">
+        {preset.x}{lower(axis) ? " · faster →" : " →"}
+      </div>
+    </div>
+  );
+}
+
+export function ParetoChart(props: ChartProps) {
+  const [axis, setAxis] = useState<Axis>("soloTps");
+  const preset = presets[axis];
+  const pts = points(props.rows, axis, preset.score);
   return (
     <article className="panel pareto">
-      <div className="panelHead">
+      <div className="chartHead">
         <h2>
-          <Icon name="pulse" size={22} />
-          Pareto frontier
+          <Icon name="scatter" size={21} />
+          Quality × {axis === "tpsPerWatt" ? "Efficiency" : "Speed"}
         </h2>
-        <div className="legend">
-          <span>Conforming</span>
-          <span>Nonconforming</span>
+        <span className="legend">Pareto frontier</span>
+        <span className="legend medians">Medians</span>
+        <div className="modes" role="group" aria-label="Quadrant presets">
+          {(Object.keys(presets) as Axis[]).map((k) => (
+            <button
+              key={k}
+              aria-pressed={k === axis}
+              title={
+                k === "warmTtftMs"
+                  ? "Average of Agentic SWE, HumanEval+ and BFCL v3 versus " + presets[k].x
+                  : presets[k].y + " versus " + presets[k].x
+              }
+              onClick={() => setAxis(k)}
+            >
+              {presets[k].tab}
+            </button>
+          ))}
         </div>
       </div>
-      <div className="modes">
-        {(Object.keys(axes) as Axis[]).map((k) => (
-          <button key={k} aria-pressed={k === axis} onClick={() => setAxis(k)}>
-            {axes[k]}
-          </button>
-        ))}
-      </div>
-      <div className="plot">
-        <div className="axis">Quality (%) ↑</div>
-        {!pts.length ? (
-          <p>No matching runs report both quality and {axes[axis]}.</p>
-        ) : (
-          <svg viewBox="0 0 756 240" role="group" aria-label={"Quality versus " + axes[axis]}>
-            <defs>
-              <pattern id="minor" width="17" height="9.6" x="48" y="14" patternUnits="userSpaceOnUse">
-                <path d="M0 9.6V0H17" fill="none" stroke="var(--grid)" strokeWidth="1.5" />
-              </pattern>
-            </defs>
-            <rect x="48" y="14" width="680" height="192" fill="url(#minor)" />
-            {ticks.map((t) => {
-              const x = (lower(axis) ? 1 - t : t) * ceiling;
-              const y = floor + (100 - floor) * t;
-              return (
-                <g key={t}>
-                  <path d={`M48 ${sy(y)}h680 M${sx(x)} 14v192`} stroke="var(--border)" />
-                  <text textAnchor="end" x="39" y={sy(y) + 4}>
-                    {y.toFixed()}%
-                  </text>
-                  <text textAnchor="middle" x={sx(x)} y="228">
-                    {Number(x.toFixed(digits))}
-                  </text>
-                </g>
-              );
-            })}
-            <path d="M48 23v-9h9 M719 14h9v9 M48 197v9h9 M719 206h9v-9" stroke="var(--muted)" fill="none" />
-            <path className="front" d={path} stroke="var(--amber)" fill="none" strokeWidth="2" />
-            {focus && (
-              <path
-                d={`M48 ${sy(focus.y)}H${sx(focus.x)}V206`}
-                fill="none"
-                stroke="var(--amber)"
-                strokeDasharray="4 4"
-              />
-            )}
-            {pts.map((p) => {
-              const active = p === focus;
-              const color = active ? "var(--amber)" : "var(--accent)";
-              return (
-                <g
-                  key={p.row.sourceFile}
-                  transform={`translate(${sx(p.x)} ${sy(p.y)})`}
-                  tabIndex={0}
-                  role="button"
-                  aria-label={p.row.engine + " " + p.y + "% " + p.x + " " + unit}
-                  onMouseEnter={() => setHover(p.row)}
-                  onMouseLeave={() => setHover(null)}
-                  onFocus={() => setHover(p.row)}
-                  onBlur={() => setHover(null)}
-                  onClick={() => select(p.row)}
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter" || e.key === " ") {
-                      e.preventDefault();
-                      select(p.row);
-                    }
-                  }}
-                >
-                  <circle r="13" fill="transparent" stroke={active ? color : "none"} opacity=".6" />
-                  <circle
-                    r="6"
-                    className={active ? "point activePoint" : "point"}
-                    fill={p.row.conforming ? color : "var(--paper)"}
-                    stroke={color}
-                    strokeWidth="2"
-                  />
-                </g>
-              );
-            })}
-            {focus && (
-              <g
-                className="annotation"
-                pointerEvents="none"
-                transform={`translate(${sx(focus.x) + (sx(focus.x) > 510 ? -212 : 21)} ${Math.max(5, sy(focus.y) - 29)})`}
-              >
-                <rect width="191" height="54" rx="5" fill="var(--surface)" stroke="var(--line)" />
-                <text x="12" y="21" className="pointName">
-                  {focus.row.engine.length > 19 ? focus.row.engine.slice(0, 18) + "…" : focus.row.engine}
-                </text>
-                <text x="12" y="41">
-                  {fmt(focus.y)}% · {fmt(focus.x, digits)} {unit}
-                </text>
-              </g>
-            )}
-          </svg>
-        )}
-        <div className="axis bottom">
-          {axes[axis]} {axis === "c4AggTps" ? "(tok/s)" : lower(axis) ? "(ms, lower is better)" : ""} →
-        </div>
-        {focus && (
-          <div className="compactPoint">
-            {focus.row.engine} · {fmt(focus.y)}% · {fmt(focus.x, digits)} {unit}
-          </div>
-        )}
-      </div>
+      {pts.length ? (
+        <Diagram {...props} pts={pts} axis={axis} />
+      ) : (
+        <p className="noResults">No runs report both {preset.y} and {preset.x}.</p>
+      )}
     </article>
   );
 }

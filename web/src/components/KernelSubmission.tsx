@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Copy, Icon, repo } from "./UI";
+import { Copy, Icon, Modal, repo } from "./UI";
 
 const targets = ["RTX 3090 24 GB", "RTX 4090 24 GB", "RTX 5090 32 GB", "Apple Silicon"];
 
@@ -16,38 +16,28 @@ function githubProject(value: string) {
   }
 }
 
-export function KernelSubmission() {
+export function KernelSubmission({ close }: { close: () => void }) {
   const [url, setUrl] = useState("");
   const [comment, setComment] = useState("");
-  const [gpu, setGpu] = useState("");
+  const [gpus, setGpus] = useState<string[]>([]);
+  function toggleGpu(target: string) {
+    setGpus((current) =>
+      current.includes(target) ? current.filter((gpu) => gpu !== target) : [...current, target],
+    );
+  }
   const title = "Kernel submission: " + (githubProject(url) ?? "");
   const body = [
     "### GitHub URL\n" + url.trim(),
-    gpu && "### Target GPU\n" + gpu,
-    "### Quick comment\n" + comment.trim(),
-  ]
-    .filter(Boolean)
-    .join("\n\n");
+    "### Target GPUs\n" + (gpus.join(", ") || "Any / Not specified"),
+    "### Quick Comment\n" + comment.trim(),
+  ].join("\n\n");
   const params = new URLSearchParams({ title, labels: "kernel-submission", body });
 
   return (
-    <section id="submit" className="panel submission" aria-labelledby="submission-title">
-      <div className="submissionIntro">
-        <div className="eyebrow">
-          <Icon name="github" size={17} /> Submit a kernel
-        </div>
-        <h2 id="submission-title">Think your kernel is faster without losing quality?</h2>
-        <p>
-          See where your optimization lands. Drop your GitHub repo (or PR/branch) and a quick note — we
-          benchmark submitted kernels on our controlled reference GPUs and publish the full verified receipt.
-        </p>
-        <p className="editorial">
-          <Icon name="shield" size={17} />
-          Official board entries are run on standardized reference rigs — no unverified self-reported
-          screenshots or cherry-picked prompts.
-        </p>
-      </div>
+    <Modal title="Submit a Kernel" close={close}>
+      <p>Share a repository, branch, release or pull request for testing on reference GPUs.</p>
       <form
+        className="submission"
         onSubmit={(event) => {
           event.preventDefault();
           window.open(repo + "/issues/new?" + params, "_blank", "noopener,noreferrer");
@@ -71,7 +61,7 @@ export function KernelSubmission() {
           />
         </label>
         <label>
-          Quick comment
+          Quick Comment
           <textarea
             placeholder="Describe the optimization, launch flags and quantization format to test."
             required
@@ -87,15 +77,15 @@ export function KernelSubmission() {
         </label>
         <fieldset>
           <legend>
-            Target GPU <span>Optional</span>
+            Target GPUs <span>Optional · Select all that apply</span>
           </legend>
           <div className="gpuOptions">
             {targets.map((target) => (
               <button
                 key={target}
                 type="button"
-                aria-pressed={target === gpu}
-                onClick={() => setGpu(target === gpu ? "" : target)}
+                aria-pressed={gpus.includes(target)}
+                onClick={() => toggleGpu(target)}
               >
                 {target}
               </button>
@@ -110,6 +100,6 @@ export function KernelSubmission() {
         </div>
         <p>Review the issue on GitHub before posting. Omit secrets from launch flags.</p>
       </form>
-    </section>
+    </Modal>
   );
 }

@@ -1,10 +1,32 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import type { ReceiptRow } from "../types";
 import { fmt } from "../metrics";
-import { original, sha256, validDigest, verify } from "../proof";
+import { original, validDigest, verify } from "../proof";
 import { Command, Copy, Icon, Modal, Seal } from "./UI";
-import { Badges } from "./Dashboard";
 import { suites } from "./Methodology";
+
+function badgeClass(badge: string) {
+  if (/LOSSY|TAINTED/.test(badge)) return "bad";
+  if (badge.includes("WARN")) return "warn";
+  return badge === "0-DIFF" || badge === "QUALITY-PASS" ? "good" : "";
+}
+
+function Badges({ row, showStatus = false }: { row: ReceiptRow; showStatus?: boolean }) {
+  return (
+    <div className="badges">
+      {(showStatus || !row.conforming || !row.badges.length) && (
+        <span className={row.conforming ? "good" : "bad"}>
+          {row.conforming ? "Conforming" : "Nonconforming"}
+        </span>
+      )}
+      {row.badges.map((b) => (
+        <span key={b} className={badgeClass(b)}>
+          {b}
+        </span>
+      ))}
+    </div>
+  );
+}
 
 function Fingerprint({ digest }: { digest: string }) {
   return (
@@ -49,98 +71,56 @@ function Digest({ digest }: { digest: string }) {
   );
 }
 
-function Verifier({ row }: { row: ReceiptRow | null }) {
-  const [seed, setSeed] = useState("truetok");
-  const fileInput = useRef<HTMLInputElement>(null);
-  const [file, setFile] = useState<File | null>(null);
+function Deployment({ row }: { row: ReceiptRow }) {
+  return (
+    <section className="deployment">
+      <h3>Links &amp; One-Line Deploy</h3>
+      <div className="actions">
+        {/^https?:\/\//.test(row.engineRepo) && (
+          <a className="btn" href={row.engineRepo} target="_blank" rel="noreferrer">
+            <Icon name="github" size={16} /> GitHub <Icon name="external" size={14} />
+          </a>
+        )}
+        {/^https?:\/\//.test(row.hfUrl) && (
+          <a className="btn" href={row.hfUrl} target="_blank" rel="noreferrer">
+            <Icon name="box" size={16} /> HuggingFace <Icon name="external" size={14} />
+          </a>
+        )}
+      </div>
+      {row.deployCmd ? <Command value={row.deployCmd} /> : <p>No deploy command available.</p>}
+    </section>
+  );
+}
+
+function Verifier({ row }: { row: ReceiptRow }) {
   const [source, setSource] = useState("");
-  const [digest, setDigest] = useState(row?.receiptSha256 ?? "");
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
   useEffect(() => {
     let current = true;
     setError("");
     setMessage("");
-    setDigest(row?.receiptSha256 ?? "");
+    setSource("");
     async function calculate() {
-      const text = row ? await original(row.sourceFile) : await file?.text();
+      const text = await original(row.sourceFile);
       if (!current) return;
-      if (row && text) setSource(text);
+      setSource(text);
       if (!crypto.subtle) throw new Error("Use HTTPS or localhost for browser hashing.");
-      if (text === undefined) {
-        const hash = await sha256(seed);
-        if (current) setDigest(hash);
-        return;
-      }
       const result = await verify(text);
       if (!current) return;
-      setDigest(result.digest);
       if (result.matches) setMessage("Receipt body matches its SHA-256 seal");
       else setError("Digest mismatch. Verify the original file with truetok verify.");
     }
     calculate().catch((e) => {
-      if (current)
-        setError(e instanceof SyntaxError ? "Invalid JSON. Choose an original receipt file." : e.message);
+      if (current) setError(e.message);
     });
     return () => {
       current = false;
     };
-  }, [seed, file, row]);
+  }, [row]);
 
   return (
     <>
-      <div className="certHead">
-        <Fingerprint digest={digest} />
-        <div>
-          <small>{row ? "PROTOCOL " + row.protocolVersion : file ? "LOCAL FILE" : "SHA-256 PREVIEW"}</small>
-          <h3>{row?.engine ?? file?.name ?? "Digest preview"}</h3>
-          {row ? (
-            <>
-              <p>
-                {row.engineVersion} · {row.profile}
-              </p>
-              <p>{row.gpu}</p>
-              <Badges row={row} showStatus />
-            </>
-          ) : (
-            <p>
-              {file
-                ? "Your JSON stays in this browser."
-                : "Choose a JSON receipt to check its seal locally, or hash sample text below."}
-            </p>
-          )}
-        </div>
-      </div>
-      {!row && (
-        <>
-          {!file && (
-            <label>
-              Preview text
-              <input value={seed} onChange={(e) => setSeed(e.target.value)} />
-            </label>
-          )}
-          <label>
-            Verify a local receipt
-            <input
-              ref={fileInput}
-              type="file"
-              accept=".json,application/json"
-              onChange={(e) => setFile(e.currentTarget.files?.[0] ?? null)}
-            />
-          </label>
-          {file && (
-            <button
-              className="btn"
-              onClick={() => {
-                if (fileInput.current) fileInput.current.value = "";
-                setFile(null);
-              }}
-            >
-              Back to preview
-            </button>
-          )}
-        </>
-      )}
       <div aria-live="polite">
         {message && (
           <div className="verified good">
@@ -150,22 +130,8 @@ function Verifier({ row }: { row: ReceiptRow | null }) {
         )}
         {error && <p className="bad">{error}</p>}
       </div>
-      {validDigest(digest) && <Digest digest={digest} />}
-      {row ? (
-        <div className="actions">
-          {source && <Copy value={source} label="Copy JSON" />}
-          {/^https?:\/\//.test(row.engineRepo) && (
-            <a href={row.engineRepo} target="_blank" rel="noreferrer">
-              Engine repo <Icon name="external" size={15} />
-            </a>
-          )}
-        </div>
-      ) : (
-        <p>
-          The browser checks the receipt body without uploading the file. Run <code>truetok verify</code>{" "}
-          locally to check the dataset digest as well.
-        </p>
-      )}
+      {validDigest(row.receiptSha256) && <Digest digest={row.receiptSha256} />}
+      {source && <Copy value={source} label="Copy JSON" />}
     </>
   );
 }
@@ -188,7 +154,8 @@ function Details({ row }: { row: ReceiptRow }) {
     ["Solo tok/s", fmt(row.soloTps, 2)],
     ["Warm TTFT · ms", fmt(row.warmTtftMs, 2)],
     ["Cold prefill · tok/s", fmt(row.coldPrefillTps, 2)],
-    ["C=1 / 4 / 8 · tok/s", [row.c1AggTps, row.c4AggTps, row.c8AggTps].map((n) => fmt(n, 2)).join(" / ")],
+    ["C=1 / 4 · tok/s", [row.c1AggTps, row.c4AggTps].map((n) => fmt(n, 2)).join(" / ")],
+    ...((row.c8AggTps ?? 0) > 0 ? [["C=8 · tok/s", fmt(row.c8AggTps, 2)]] : []),
     ["Efficiency · tok/s/W", fmt(row.tpsPerWatt, 3)],
     ["Peak VRAM · MiB", telemetry?.peak_vram_mib],
     ["Mean power · W", telemetry?.mean_power_w],
@@ -225,11 +192,24 @@ function Details({ row }: { row: ReceiptRow }) {
   );
 }
 
-export function ReceiptDrawer({ row, close }: { row: ReceiptRow | null; close: () => void }) {
+export function ReceiptDrawer({ row, close }: { row: ReceiptRow; close: () => void }) {
   return (
-    <Modal drawer title={row ? "Benchmark receipt" : "Receipt verifier"} close={close}>
+    <Modal drawer title="Benchmark receipt" close={close}>
+      <div className="certHead">
+        <Fingerprint digest={row.receiptSha256} />
+        <div>
+          <small>PROTOCOL {row.protocolVersion}</small>
+          <h3>{row.engine}</h3>
+          <p>
+            {row.engineVersion} · {row.profile}
+          </p>
+          <p>{row.gpu}</p>
+          <Badges row={row} showStatus />
+        </div>
+      </div>
+      <Deployment row={row} />
       <Verifier row={row} />
-      {row && <Details row={row} />}
+      <Details row={row} />
     </Modal>
   );
 }
