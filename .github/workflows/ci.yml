@@ -1,0 +1,26 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test-and-verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Compile-check package
+        run: python3 -m compileall -q truetok tests
+      - name: Run unit & end-to-end tests
+        run: python3 -m unittest discover -s tests -v
+      - name: Verify committed receipts (if any)
+        run: |
+          if find receipts -name '*.json' | grep -q .; then
+            python3 -m truetok verify receipts/
+          else
+            echo "No committed receipts yet."
+          fi

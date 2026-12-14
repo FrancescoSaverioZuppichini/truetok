@@ -1,0 +1,18 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "truetok"
+version = "0.1.0"
+description = "Honest, zero-dependency, verifiable local LLM inference & kernel benchmark harness"
+readme = "README.md"
+license = {text = "MIT"}
+requires-python = ">=3.10"
+dependencies = []
+
+[project.scripts]
+truetok = "truetok.cli:main"
+
+[tool.setuptools.packages.find]
+include = ["truetok*"]
