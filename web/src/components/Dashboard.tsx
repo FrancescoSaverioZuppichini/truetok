@@ -8,10 +8,10 @@ import { Icon, Seal } from "./UI";
 
 type Inspect = (row: ReceiptRow) => void;
 const summary = [
-  ["qualityPct", "Best quality", "%", "scan"],
+  ["qualityPct", "Top quality", "%", "scan"],
   ["soloTps", "Fastest solo", "tok/s", "pulse"],
   ["warmTtftMs", "Lowest warm TTFT", "ms", "timer"],
-  ["c4AggTps", "Best C=4", "tok/s", "layers"],
+  ["c4AggTps", "Fastest C=4", "tok/s", "layers"],
 ] as const;
 const metrics = [
   ["qualityPct", "Quality", "pp"],
@@ -28,7 +28,7 @@ const columns: [Metric, string, string][] = [
     key === "qualityPct" ? "%" : unit,
   ]),
   ["c8AggTps", "C=8", "tok/s"],
-  ...suites.slice(0, 5).map(([, name, , key]): [Metric, string, string] => [key, name, "%"]),
+  ...suites.slice(0, 5).map(({ label: name, key }): [Metric, string, string] => [key, name, "%"]),
 ];
 
 function Telemetry({ rows, inspect }: { rows: ReceiptRow[]; inspect: Inspect }) {
@@ -44,8 +44,8 @@ function Telemetry({ rows, inspect }: { rows: ReceiptRow[]; inspect: Inspect }) 
       >
         <Seal />
         <small>
-          <Icon name="crown" />
-          Pareto leader
+          <Icon name="chart" />
+          Frontier engine
         </small>
         <strong>{leader?.engine ?? "—"}</strong>
         <span>{leader?.gpu ?? "No qualifying run"}</span>
@@ -103,7 +103,7 @@ function Comparison({
         {b ? (
           <small>Δ B − A</small>
         ) : (
-          <span>{canCompare ? "Pin a second run to compare" : "Waiting for a second receipt"}</span>
+          <span>{canCompare ? "Pin a second run to compare" : "Only one run in this dataset"}</span>
         )}
         <button className="iconBtn" aria-label="Clear comparison" onClick={reset}>
           <Icon name="close" />
@@ -119,7 +119,7 @@ function Comparison({
             return (
               <div key={key}>
                 <small>{label} Δ</small>
-                <span className={!change ? "" : change > 0 ? "good" : "bad"}>
+                <span className={!change ? "" : change > 0 ? "improved" : "bad"}>
                   {delta === null
                     ? "—"
                     : (delta > 0 ? "+" : "") +
@@ -136,6 +136,12 @@ function Comparison({
   );
 }
 
+function badgeClass(badge: string) {
+  if (/LOSSY|TAINTED/.test(badge)) return "bad";
+  if (badge.includes("WARN")) return "warn";
+  return badge === "0-DIFF" || badge === "QUALITY-PASS" ? "good" : "";
+}
+
 export function Badges({ row, showStatus = false }: { row: ReceiptRow; showStatus?: boolean }) {
   return (
     <div className="badges">
@@ -145,7 +151,7 @@ export function Badges({ row, showStatus = false }: { row: ReceiptRow; showStatu
         </span>
       )}
       {row.badges.map((b) => (
-        <span key={b} className={/LOSSY|TAINTED/.test(b) ? "bad" : /WARN/.test(b) ? "warn" : "good"}>
+        <span key={b} className={badgeClass(b)}>
           {b}
         </span>
       ))}
@@ -271,7 +277,7 @@ export function Dashboard({ rows, inspect }: { rows: ReceiptRow[]; inspect: Insp
                 <tr>
                   <th>Rank</th>
                   <th>Engine / Build</th>
-                  <th>Proof</th>
+                  <th>Receipt</th>
                   {columns.map(([k, name, unit]) => (
                     <th key={k} aria-sort={k === key ? (asc ? "ascending" : "descending") : "none"}>
                       <button
@@ -326,7 +332,7 @@ export function Dashboard({ rows, inspect }: { rows: ReceiptRow[]; inspect: Insp
                             e.stopPropagation();
                             select(r);
                           }}
-                          title="Show in chart and scales"
+                          title="Show in both charts"
                         >
                           {r.engine}
                         </button>
@@ -338,8 +344,8 @@ export function Dashboard({ rows, inspect }: { rows: ReceiptRow[]; inspect: Insp
                       <td>
                         <button
                           className="chip"
-                          title="Inspect certificate"
-                          aria-label={"Inspect SHA-256 certificate for " + r.engine}
+                          title="View receipt"
+                          aria-label={"View SHA-256 receipt for " + r.engine}
                         >
                           <Icon name="shield" size={14} />
                           {r.receiptSha256.slice(0, 8) || "Inspect"}
@@ -371,7 +377,8 @@ export function Dashboard({ rows, inspect }: { rows: ReceiptRow[]; inspect: Insp
         )}
         <div className="tableFoot">
           <Icon name="pin" size={15} />
-          Pin two runs to compare. Select an engine to inspect scaling or a proof to open its certificate.
+          {rows.length > 1 && "Pin two runs to compare. "}Select an engine to update the charts or a digest to
+          inspect the receipt.
         </div>
       </section>
     </>

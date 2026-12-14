@@ -4,7 +4,6 @@ export const repo = "https://github.com/chenwainuo/truetok";
 export const core = "truetok eval --tier core";
 
 const paths = {
-  crown: "M3 6l5 5 4-8 4 8 5-5-2 11H5zM6 21h12",
   timer: "M20 14a8 8 0 1 1-16 0 8 8 0 1 1 16 0M9 2h6m-3 0v4m0 8 3-4m3-2 2-2",
   chart: "M4 20V10h3v10zm6.5 0V4h3v16zm6.5 0V7h3v13z",
   layers: "m12 3 10 5-10 5L2 8zm-10 9 10 5 10-5M2 16l10 5 10-5",
@@ -59,7 +58,8 @@ export function Copy({ value, label }: { value: string; label?: string }) {
     const timer = window.setTimeout(() => setStatus(""), 1900);
     return () => clearTimeout(timer);
   }, [status]);
-  async function copy() {
+  async function copy(event: React.MouseEvent<HTMLButtonElement>) {
+    if (event.currentTarget.form && !event.currentTarget.form.reportValidity()) return;
     try {
       await navigator.clipboard.writeText(value);
       setStatus("Copied");
@@ -69,6 +69,8 @@ export function Copy({ value, label }: { value: string; label?: string }) {
   }
   return (
     <button
+      type="button"
+      aria-live="polite"
       className={label ? "btn" : "iconBtn"}
       onClick={copy}
       aria-label={status || label || "Copy command"}

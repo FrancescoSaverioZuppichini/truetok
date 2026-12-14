@@ -49,7 +49,7 @@ export function ParetoChart({ rows, selected, select }: Props) {
       <div className="plot">
         <div className="axis">Quality (%) ↑</div>
         {!pts.length ? (
-          <p>No receipts with quality and {axes[axis]} in this selection.</p>
+          <p>No matching runs report both quality and {axes[axis]}.</p>
         ) : (
           <svg viewBox="0 0 756 240" role="group" aria-label={"Quality versus " + axes[axis]}>
             <defs>
@@ -74,18 +74,18 @@ export function ParetoChart({ rows, selected, select }: Props) {
               );
             })}
             <path d="M48 23v-9h9 M719 14h9v9 M48 197v9h9 M719 206h9v-9" stroke="var(--muted)" fill="none" />
-            <path className="front" d={path} stroke="var(--orange)" fill="none" strokeWidth="2" />
+            <path className="front" d={path} stroke="var(--amber)" fill="none" strokeWidth="2" />
             {focus && (
               <path
                 d={`M48 ${sy(focus.y)}H${sx(focus.x)}V206`}
                 fill="none"
-                stroke="var(--orange)"
+                stroke="var(--amber)"
                 strokeDasharray="4 4"
               />
             )}
             {pts.map((p) => {
               const active = p === focus;
-              const color = active ? "var(--orange)" : "var(--mint)";
+              const color = active ? "var(--amber)" : "var(--accent)";
               return (
                 <g
                   key={p.row.sourceFile}

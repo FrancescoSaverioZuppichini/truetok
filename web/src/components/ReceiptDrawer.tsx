@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { ReceiptRow } from "../types";
 import { fmt } from "../metrics";
 import { original, sha256, validDigest, verify } from "../proof";
@@ -19,14 +19,14 @@ function Fingerprint({ digest }: { digest: string }) {
                   key={i}
                   transform={`rotate(${(i * 360) / 64})`}
                   d={`M0 -${15 + (n % 4)} V-${24 + n * 1.45}`}
-                  stroke={i % 8 === 0 ? "var(--orange)" : "currentColor"}
+                  stroke={i % 8 === 0 ? "var(--secondary)" : "currentColor"}
                   strokeWidth="2.1"
                   strokeLinecap="round"
                 />
               );
             })}
             <circle r="10" fill="none" stroke="currentColor" />
-            <circle r="4" fill="var(--orange)" />
+            <circle r="4" fill="var(--secondary)" />
           </svg>
         )}
       </Seal>
@@ -51,6 +51,7 @@ function Digest({ digest }: { digest: string }) {
 
 function Verifier({ row }: { row: ReceiptRow | null }) {
   const [seed, setSeed] = useState("truetok");
+  const fileInput = useRef<HTMLInputElement>(null);
   const [file, setFile] = useState<File | null>(null);
   const [source, setSource] = useState("");
   const [digest, setDigest] = useState(row?.receiptSha256 ?? "");
@@ -91,10 +92,8 @@ function Verifier({ row }: { row: ReceiptRow | null }) {
       <div className="certHead">
         <Fingerprint digest={digest} />
         <div>
-          <small>
-            {row ? "PROTOCOL " + row.protocolVersion : file ? "LOCAL FILE" : "PREVIEW · NO RECEIPT"}
-          </small>
-          <h3>{row?.engine ?? file?.name ?? "Visual fingerprint"}</h3>
+          <small>{row ? "PROTOCOL " + row.protocolVersion : file ? "LOCAL FILE" : "SHA-256 PREVIEW"}</small>
+          <h3>{row?.engine ?? file?.name ?? "Digest preview"}</h3>
           {row ? (
             <>
               <p>
@@ -107,7 +106,7 @@ function Verifier({ row }: { row: ReceiptRow | null }) {
             <p>
               {file
                 ? "Your JSON stays in this browser."
-                : "Edit the text to see its SHA-256 fingerprint change."}
+                : "Choose a JSON receipt to check its seal locally, or hash sample text below."}
             </p>
           )}
         </div>
@@ -123,13 +122,20 @@ function Verifier({ row }: { row: ReceiptRow | null }) {
           <label>
             Verify a local receipt
             <input
+              ref={fileInput}
               type="file"
               accept=".json,application/json"
-              onChange={(e) => setFile(e.target.files?.[0] ?? null)}
+              onChange={(e) => setFile(e.currentTarget.files?.[0] ?? null)}
             />
           </label>
           {file && (
-            <button className="btn" onClick={() => setFile(null)}>
+            <button
+              className="btn"
+              onClick={() => {
+                if (fileInput.current) fileInput.current.value = "";
+                setFile(null);
+              }}
+            >
               Back to preview
             </button>
           )}
@@ -156,8 +162,8 @@ function Verifier({ row }: { row: ReceiptRow | null }) {
         </div>
       ) : (
         <p>
-          Each ray encodes one hex digit. The browser checks the receipt body. Run <code>truetok verify</code>{" "}
-          locally to check the frozen dataset too.
+          The browser checks the receipt body without uploading the file. Run <code>truetok verify</code>{" "}
+          locally to check the dataset digest as well.
         </p>
       )}
     </>
@@ -173,10 +179,10 @@ function Details({ row }: { row: ReceiptRow }) {
     ["Drafter", row.drafter],
     ["Recorded", row.timestampUtc],
     ["Composite quality", percent(row.qualityPct)],
-    ...suites.slice(0, 5).map(([, name, , key]) => [name, percent(row[key])]),
+    ...suites.slice(0, 5).map(({ label: name, key }) => [name, percent(row[key])]),
     ["MATH-500", percent(row.math500Pct)],
     ["GPQA Diamond", percent(row.gpqaPct)],
-    ["Agentic s / solve", fmt(row.agenticWallS, 2)],
+    ["Median seconds per fix", fmt(row.agenticWallS, 2)],
     ["Solo tok/s", fmt(row.soloTps, 2)],
     ["Warm TTFT · ms", fmt(row.warmTtftMs, 2)],
     ["Cold prefill · tok/s", fmt(row.coldPrefillTps, 2)],
@@ -184,6 +190,7 @@ function Details({ row }: { row: ReceiptRow }) {
     ["Efficiency · tok/s/W", fmt(row.tpsPerWatt, 3)],
     ["Peak VRAM · MiB", telemetry?.peak_vram_mib],
     ["Mean power · W", telemetry?.mean_power_w],
+    ["Peak power · W", telemetry?.peak_power_w],
     ["Swap Δ · MiB", telemetry?.swap_delta_mib],
     ["Loops / empty answers", row.loopCount + " / " + row.emptyAnswerCount],
   ];
@@ -192,7 +199,7 @@ function Details({ row }: { row: ReceiptRow }) {
     : "'" + row.sourceFile.replaceAll("'", "'\\''") + "'";
   return (
     <>
-      <h3>Run &amp; suite breakdown</h3>
+      <h3>Run settings and measurements</h3>
       <dl>
         {fields.map(([name, value]) => (
           <div key={name}>
@@ -210,7 +217,7 @@ function Details({ row }: { row: ReceiptRow }) {
       {row.launchCmd ? <Command value={row.launchCmd} /> : <p>Not recorded in this receipt.</p>}
       <h3>Dataset SHA-256</h3>
       <code>{row.datasetSha256 || "Not recorded"}</code>
-      <h3>Verify independently</h3>
+      <h3>Verify with the CLI</h3>
       <Command value={"truetok verify " + file} />
     </>
   );
@@ -218,7 +225,7 @@ function Details({ row }: { row: ReceiptRow }) {
 
 export function ReceiptDrawer({ row, close }: { row: ReceiptRow | null; close: () => void }) {
   return (
-    <Modal drawer title={row ? "Receipt certificate" : "Receipt verifier"} close={close}>
+    <Modal drawer title={row ? "Benchmark receipt" : "Receipt verifier"} close={close}>
       <Verifier row={row} />
       {row && <Details row={row} />}
     </Modal>

@@ -4,7 +4,8 @@ import type { ReceiptRow } from "./types";
 import { ReceiptDrawer } from "./components/ReceiptDrawer";
 import { Dashboard } from "./components/Dashboard";
 import { Methodology, Setup } from "./components/Methodology";
-import { Icon, Seal, Command, core, repo } from "./components/UI";
+import { KernelSubmission } from "./components/KernelSubmission";
+import { Icon, Seal, repo } from "./components/UI";
 
 const allRows = loadReceipts();
 
@@ -20,7 +21,7 @@ function Calibration({ preview }: { preview: () => void }) {
           <span className="count">0 sealed receipts</span>
           <span className="status">
             <i />
-            Calibrating
+            Pending
           </span>
         </div>
         <div className="waiting">
@@ -60,9 +61,11 @@ function Calibration({ preview }: { preview: () => void }) {
               <Icon name="pulse" size={32} />
             </span>
           </div>
-          <h3>Awaiting the first receipt</h3>
-          <p>Run the core benchmark and commit a sealed receipt to join the leaderboard.</p>
-          <Command value={core} />
+          <h3>No reference runs published yet</h3>
+          <p>Results appear here after testing on the reference GPUs.</p>
+          <a className="btn" href="#submit">
+            Submit a kernel <Icon name="arrow" size={16} />
+          </a>
         </div>
       </article>
       <article className="panel verifier">
@@ -80,7 +83,7 @@ function Calibration({ preview }: { preview: () => void }) {
             </Seal>
           </span>
           <span className="btn">
-            Preview certificate <Icon name="arrow" size={17} />
+            Verify a local receipt <Icon name="arrow" size={17} />
           </span>
         </button>
       </article>
@@ -91,14 +94,21 @@ function Calibration({ preview }: { preview: () => void }) {
 export function App() {
   const [light, setLight] = useState(false);
   const [menu, setMenu] = useState(false);
-  const [method, setMethod] = useState(false);
-  const [modal, setModal] = useState<"run" | "submit" | "verify" | ReceiptRow | null>(null);
+  const [section, setSection] = useState("leaderboard");
+  const [modal, setModal] = useState<"run" | "verify" | ReceiptRow | null>(null);
   useEffect(() => {
-    const update = () =>
-      setMethod(
-        document.getElementById("methodology")!.getBoundingClientRect().top < innerHeight * 0.45 ||
-          (window.scrollY + innerHeight >= document.documentElement.scrollHeight - 1 && window.scrollY > 0),
+    document
+      .querySelector('meta[name="theme-color"]')
+      ?.setAttribute("content", light ? "#F6F6F4" : "#0A0B0D");
+  }, [light]);
+  useEffect(() => {
+    const update = () => {
+      const active = ["methodology", "submit"].find(
+        (id) => document.getElementById(id)!.getBoundingClientRect().top < innerHeight * 0.4,
       );
+      const atEnd = scrollY + innerHeight >= document.documentElement.scrollHeight - 1;
+      setSection(atEnd ? "methodology" : (active ?? "leaderboard"));
+    };
     update();
     window.addEventListener("scroll", update);
     return () => window.removeEventListener("scroll", update);
@@ -114,11 +124,11 @@ export function App() {
             truetok
           </a>
           <nav className={menu ? "open" : ""} onClick={() => setMenu(false)}>
-            <a className={!method ? "active" : ""} href="#leaderboard">
+            <a className={section === "leaderboard" ? "active" : ""} href="#leaderboard">
               <Icon name="chart" size={16} />
               Leaderboard
             </a>
-            <a className={method ? "active" : ""} href="#methodology">
+            <a className={section === "methodology" ? "active" : ""} href="#methodology">
               <Icon name="layers" size={17} />
               Methodology
             </a>
@@ -126,6 +136,9 @@ export function App() {
               <Icon name="scan" size={17} />
               Verify receipt
             </button>
+            <a className="mobileGithub" href={repo} target="_blank" rel="noreferrer">
+              <Icon name="github" size={17} /> GitHub <Icon name="external" size={14} />
+            </a>
           </nav>
           <a className="github" href={repo} target="_blank" rel="noreferrer" aria-label="GitHub">
             <Icon name="github" size={19} />
@@ -139,6 +152,9 @@ export function App() {
           >
             <Icon name={light ? "moon" : "sun"} size={19} />
           </button>
+          <a className="btn primary submitLink" href="#submit" onClick={() => setMenu(false)}>
+            <Icon name="plus" size={16} /> Submit a kernel
+          </a>
           <button
             className="iconBtn menu"
             aria-expanded={menu}
@@ -154,21 +170,25 @@ export function App() {
           <div className="instrument" />
           <div className="wrap intro">
             <div className="eyebrow">
-              <i />
-              Local LLM benchmarks <b /> Protocol v2.0
+              Protocol v2.0 <b />{" "}
+              <a href="#methodology">
+                Six suites <Icon name="arrow" size={14} />
+              </a>
             </div>
             <h1>
-              Real quality. <span>Real throughput.</span>
-              <br />
-              <em>Reproducible proof.</em>
+              Controlled benchmarks <span>for local LLM kernels.</span>
             </h1>
+            <p>
+              Every engine is evaluated on identical reference GPUs across six standardized workloads —
+              agentic coding, unit-tested codegen, tool calling, 32K–128K retrieval, reasoning, and concurrent
+              serving — with hardware telemetry and SHA-256 sealed receipts.
+            </p>
             <div className="actions">
-              <button className="btn primary" onClick={() => setModal("run")}>
-                <Icon name="terminal" />
-                Run benchmark
-              </button>
-              <button className="btn" onClick={() => setModal("submit")}>
-                Submit receipt <Icon name="external" size={16} />
+              <a className="btn primary" href="#submit">
+                <Icon name="plus" /> Submit a kernel
+              </a>
+              <button className="btn" onClick={() => setModal("run")}>
+                <Icon name="terminal" /> Run locally
               </button>
             </div>
             <div className="ruler" aria-hidden="true" />
@@ -180,18 +200,19 @@ export function App() {
           ) : (
             <Calibration preview={preview} />
           )}
+          <KernelSubmission />
           <Methodology />
         </div>
       </main>
       <footer className="wrap">
         <span>truetok · Protocol v2.0</span>
-        <a href={repo + "/blob/main/PROTOCOL.md"} target="_blank" rel="noreferrer">
-          Protocol specification <Icon name="external" size={14} />
+        <a href={repo + "/tree/main/truetok"} target="_blank" rel="noreferrer">
+          Benchmark source <Icon name="external" size={14} />
         </a>
       </footer>
       {modal &&
-        (modal === "run" || modal === "submit" ? (
-          <Setup submit={modal === "submit"} close={close} />
+        (modal === "run" ? (
+          <Setup close={close} />
         ) : (
           <ReceiptDrawer row={modal === "verify" ? null : modal} close={close} />
         ))}
