@@ -121,6 +121,30 @@ export const suites = [
     ],
   },
   {
+    icon: "layers",
+    label: "IFEval + MMLU-Pro",
+    key: "everydayPct",
+    name: "Everyday Writing & General Knowledge",
+    mode: "53 core / 720 full",
+    summary:
+      "Programmatically verify everyday instruction-following constraints and 10-choice non-STEM professional knowledge.",
+    details: [
+      [
+        "Instruction Following (IFEval)",
+        <>
+          Core draws 25 real-world prompts (emails, summaries, itineraries, structured rewrites) from{" "}
+          <code>google/IFEval</code> with strict programmatic checks across 24 deterministic rules (word/sentence/paragraph counts, JSON/bullet format, forbidden/required keywords, casing, punctuation) — zero LLM-as-a-judge.
+        </>,
+      ],
+      [
+        "General Knowledge (MMLU-Pro)",
+        <>
+          Core draws 28 10-choice questions equally across 7 non-STEM domains (Law, Business, Economics, Health, History, Psychology, Philosophy) from <code>TIGER-Lab/MMLU-Pro</code> to catch world-knowledge drift that coding benchmarks miss.
+        </>,
+      ],
+    ],
+  },
+  {
     icon: "thread",
     label: "Serving",
     key: "c4AggTps",

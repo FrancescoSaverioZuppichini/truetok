@@ -14,6 +14,7 @@ from truetok.render import compare_receipts_markdown, render_leaderboard_html, r
 from truetok.suites import (
     run_suite_agentic,
     run_suite_bfcl,
+    run_suite_everyday,
     run_suite_humanevalplus,
     run_suite_multithread,
     run_suite_reasoning,
@@ -156,7 +157,7 @@ def _cmd_eval(args: argparse.Namespace) -> int:
 
     want = {s.strip().lower() for s in args.suites.split(",") if s.strip()}
     if "all" in want:
-        want = {"agentic", "humanevalplus", "bfcl", "ruler", "reasoning", "multithread"}
+        want = {"agentic", "humanevalplus", "bfcl", "ruler", "reasoning", "everyday", "multithread"}
         if nospec_client is not None:
             want.add("parity")
 
@@ -200,9 +201,15 @@ def _cmd_eval(args: argparse.Namespace) -> int:
                 client, tier=args.tier, math_limit=args.math_limit, gpqa_limit=args.gpqa_limit,
                 max_tokens=args.max_tokens, temperature=args.temperature, top_p=args.top_p, seed=args.seed,
             )
+        if "everyday" in want:
+            print(f"[truetok] Suite 6: Everyday Writing & Knowledge (IFEval + MMLU-Pro Non-STEM, tier={args.tier})...", flush=True)
+            tracks["everyday"] = run_suite_everyday(
+                client, tier=args.tier, ifeval_limit=args.ifeval_limit, mmlu_limit=args.mmlu_limit,
+                max_tokens=min(args.max_tokens, 1536), temperature=args.temperature, top_p=args.top_p, seed=args.seed,
+            )
         if "multithread" in want:
             concs = _parse_int_list(args.concurrencies)
-            print(f"[truetok] Suite 6: Multi-Thread Concurrent Serving ({concs})...", flush=True)
+            print(f"[truetok] Suite 7: Multi-Thread Concurrent Serving ({concs})...", flush=True)
             tracks["multithread"] = run_suite_multithread(
                 client, concurrencies=concs, max_tokens=256, seed=args.seed,
             )
@@ -352,7 +359,7 @@ def build_parser() -> argparse.ArgumentParser:
     e.add_argument("--checkpoint-class", choices=("base", "finetune"), default="base")
     e.add_argument("--profile", choices=("default", "custom"), default="default")
     e.add_argument("--tier", choices=("core", "full"), default="core", help="core (~25 min / ~150 tasks) or full (finalist release)")
-    e.add_argument("--suites", default="all", help="all | agentic,humanevalplus,bfcl,ruler,reasoning,multithread,parity")
+    e.add_argument("--suites", default="all", help="all | agentic,humanevalplus,bfcl,ruler,reasoning,everyday,multithread,parity")
     e.add_argument("--nospec-url", default="")
     e.add_argument("--nospec-model", default="")
     e.add_argument("--contexts", default="32768,131072", help="Long-context depths for RULER")
@@ -368,6 +375,8 @@ def build_parser() -> argparse.ArgumentParser:
     e.add_argument("--bfcl-limit", type=int, default=0)
     e.add_argument("--math-limit", type=int, default=0)
     e.add_argument("--gpqa-limit", type=int, default=0)
+    e.add_argument("--ifeval-limit", type=int, default=0)
+    e.add_argument("--mmlu-limit", type=int, default=0)
     e.add_argument("--timeout", type=float, default=300.0)
     e.add_argument("--extra-body", default="")
     e.add_argument("--out", default="receipt_eval.json")

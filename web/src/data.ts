@@ -28,12 +28,13 @@ export function loadReceipts(): ReceiptRow[] {
     const bf = (tracks.bfcl_v3 ?? {}) as Record<string, unknown>;
     const ru = (tracks.ruler ?? {}) as Record<string, unknown>;
     const re = (tracks.reasoning ?? {}) as Record<string, unknown>;
+    const ev = (tracks.everyday ?? {}) as Record<string, unknown>;
     const mt = ((tracks.multithread ?? tracks.track3_concurrency) ?? {}) as Record<string, unknown>;
     const t0q = (tracks.track0_quality ?? {}) as Record<string, unknown>;
     const t1 = (tracks.track1_solo ?? {}) as Record<string, unknown>;
     const t2 = (tracks.track2_longctx ?? {}) as Record<string, unknown>;
 
-    const suitePcts = [ag, he, bf, ru, re]
+    const suitePcts = [ag, he, bf, ru, re, ev]
       .filter((s) => s.status === "completed" && num(s.pass_pct) !== null)
       .map((s) => num(s.pass_pct) as number);
     const qualityPct =
@@ -41,7 +42,7 @@ export function loadReceipts(): ReceiptRow[] {
         ? Math.round((suitePcts.reduce((a, b) => a + b, 0) / suitePcts.length) * 100) / 100
         : num(t0q.pass_pct);
 
-    const decCands = [ag, he, bf, ru, re]
+    const decCands = [ag, he, bf, ru, re, ev]
       .map((s) => num(s.median_decode_tps))
       .filter((x): x is number => x !== null && x > 0);
     const soloTps =
@@ -65,11 +66,11 @@ export function loadReceipts(): ReceiptRow[] {
         ? Math.round((soloTps / meanPowerW) * 1000) / 1000
         : null;
 
-    const loopCount = [ag, he, bf, ru, re, t0q].reduce(
+    const loopCount = [ag, he, bf, ru, re, ev, t0q].reduce(
       (acc, s) => acc + (num(s.loop_count) ?? 0),
       0
     );
-    const emptyAnswerCount = [he, re, t0q].reduce(
+    const emptyAnswerCount = [he, re, ev, t0q].reduce(
       (acc, s) => acc + (num(s.empty_answer_count) ?? 0),
       0
     );
@@ -108,6 +109,9 @@ export function loadReceipts(): ReceiptRow[] {
       reasoningPct: num(re.pass_pct),
       math500Pct: num(re.math500_pass_pct),
       gpqaPct: num(re.gpqa_diamond_pass_pct),
+      everydayPct: num(ev.pass_pct),
+      ifevalPct: num(ev.ifeval_pass_pct),
+      mmluProPct: num(ev.mmlu_pro_pass_pct),
       soloTps,
       coldPrefillTps,
       warmTtftMs,

@@ -28,7 +28,7 @@ const columns: [Metric, string, string][] = [
     key === "qualityPct" ? "%" : unit,
   ]),
   ["c8AggTps", "C=8", "tok/s"],
-  ...suites.slice(0, 5).map(({ label: name, key }): [Metric, string, string] => [key, name, "%"]),
+  ...suites.slice(0, 6).map(({ label: name, key }): [Metric, string, string] => [key, name, "%"]),
 ];
 
 function Telemetry({ rows, inspect }: { rows: ReceiptRow[]; inspect: Inspect }) {

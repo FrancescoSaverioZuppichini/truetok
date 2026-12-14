@@ -16,6 +16,7 @@ import re
 import subprocess
 import sys
 import tempfile
+import urllib.parse
 import urllib.request
 import uuid
 from pathlib import Path
@@ -708,7 +709,266 @@ def run_suite_reasoning(
 
 
 # ============================================================================
-# Area 6: Multi-Thread / Concurrent Serving Score (C=1, 4, 8)
+# Area 6: Everyday Instruction Following & General Knowledge (IFEval + MMLU-Pro Non-STEM)
+# ============================================================================
+_MMLU_PRO_NON_STEM_CATS = (
+    "business", "law", "economics", "health", "history", "psychology", "philosophy",
+)
+
+
+def _count_words(text: str) -> int:
+    return len(re.findall(r"\b\w+(?:['’-]\w+)*\b", text))
+
+
+def _count_sentences(text: str) -> int:
+    parts = [s.strip() for s in re.split(r"(?<=[.!?])\s+|\n+", text.strip()) if s.strip() and re.search(r"[A-Za-z0-9]", s)]
+    return len(parts)
+
+
+def _cmp_relation(val: int, target: int, relation: str) -> bool:
+    rel = (relation or "at least").strip().lower()
+    if rel == "at least":
+        return val >= target
+    if rel == "less than":
+        return val < target
+    if rel in ("at most", "no more than"):
+        return val <= target
+    return val == target
+
+
+def verify_ifeval_instruction(text: str, instr_id: str, kw: Dict[str, Any]) -> bool:
+    """Pure-stdlib implementation of Google IFEval deterministic verifiers (24/25 rules)."""
+    kw = {k: v for k, v in (kw or {}).items() if v is not None}
+    s = (text or "").strip()
+    if not s:
+        return False
+
+    if instr_id == "punctuation:no_comma":
+        return "," not in s
+    if instr_id == "length_constraints:number_words":
+        return _cmp_relation(_count_words(s), int(kw.get("num_words", 0)), str(kw.get("relation", "at least")))
+    if instr_id == "length_constraints:number_sentences":
+        return _cmp_relation(_count_sentences(s), int(kw.get("num_sentences", 0)), str(kw.get("relation", "at least")))
+    if instr_id == "length_constraints:number_paragraphs":
+        paras = [p.strip() for p in re.split(r"\s*\*\*\*\s*", s) if p.strip()]
+        return len(paras) == int(kw.get("num_paragraphs", 0))
+    if instr_id == "length_constraints:nth_paragraph_first_word":
+        paras = [p.strip() for p in re.split(r"\n\s*\n", s) if p.strip()]
+        n_total = int(kw.get("num_paragraphs", 0))
+        nth = int(kw.get("nth_paragraph", 1))
+        first_w = str(kw.get("first_word", "")).strip().lower()
+        if len(paras) != n_total or nth < 1 or nth > len(paras):
+            return False
+        m = re.match(r"[\W_]*([A-Za-z0-9']+)", paras[nth - 1])
+        return bool(m and m.group(1).lower() == first_w)
+    if instr_id == "keywords:existence":
+        low = s.lower()
+        return all(str(w).lower() in low for w in (kw.get("keywords") or []))
+    if instr_id == "keywords:forbidden_words":
+        low = s.lower()
+        return all(re.search(r"\b" + re.escape(str(w).lower()) + r"\b", low) is None for w in (kw.get("forbidden_words") or []))
+    if instr_id == "keywords:frequency":
+        word = str(kw.get("keyword", "")).lower()
+        cnt = len(re.findall(r"\b" + re.escape(word) + r"\b", s.lower())) if word else 0
+        return _cmp_relation(cnt, int(kw.get("frequency", 0)), str(kw.get("relation", "at least")))
+    if instr_id == "keywords:letter_frequency":
+        letter = str(kw.get("letter", "")).lower()
+        cnt = s.lower().count(letter) if letter else 0
+        return _cmp_relation(cnt, int(kw.get("let_frequency", 0)), str(kw.get("let_relation", "at least")))
+    if instr_id == "detectable_format:number_highlighted_sections":
+        hits = re.findall(r"\*[^*\n]+\*", s)
+        return len(hits) >= int(kw.get("num_highlights", 0))
+    if instr_id == "detectable_format:title":
+        return bool(re.search(r"<<[^<>\n]+>>", s))
+    if instr_id == "detectable_format:number_bullet_lists":
+        bullets = re.findall(r"(?m)^\s*(?:\*|-)\s+\S", s)
+        return len(bullets) == int(kw.get("num_bullets", 0))
+    if instr_id == "detectable_format:multiple_sections":
+        spl = str(kw.get("section_spliter", "SECTION")).strip()
+        cnt = len(re.findall(r"(?im)\b" + re.escape(spl) + r"\s+\d+", s))
+        return cnt >= int(kw.get("num_sections", 0))
+    if instr_id == "detectable_format:json_format":
+        cleaned = re.sub(r"^```(?:json)?\s*|\s*```$", "", s, flags=re.IGNORECASE | re.DOTALL).strip()
+        try:
+            json.loads(cleaned)
+            return True
+        except Exception:
+            return False
+    if instr_id == "detectable_format:constrained_response":
+        return any(opt in s for opt in ("My answer is yes.", "My answer is no.", "My answer is maybe."))
+    if instr_id == "detectable_content:number_placeholders":
+        phs = re.findall(r"\[[^\[\]\n]+\]", s)
+        return len(phs) >= int(kw.get("num_placeholders", 0))
+    if instr_id == "detectable_content:postscript":
+        marker = str(kw.get("postscript_marker", "P.S.")).strip()
+        pat = re.escape(marker).replace(r"\.", r"\.?\s*")
+        return bool(re.search(pat, s, re.IGNORECASE))
+    if instr_id == "change_case:english_lowercase":
+        return s == s.lower()
+    if instr_id == "change_case:english_capital":
+        return s == s.upper()
+    if instr_id == "change_case:capital_word_frequency":
+        caps = [w for w in re.findall(r"\b[A-Za-z]+\b", s) if w.isupper()]
+        return _cmp_relation(len(caps), int(kw.get("capital_frequency", 0)), str(kw.get("capital_relation", "at least")))
+    if instr_id == "startend:quotation":
+        return len(s) >= 2 and s[0] == '"' and s[-1] == '"'
+    if instr_id == "startend:end_checker":
+        ep = str(kw.get("end_phrase", "")).strip().strip('"').lower()
+        return s.strip().strip('"').lower().endswith(ep) if ep else False
+    if instr_id == "combination:two_responses":
+        parts = [p.strip() for p in s.split("******") if p.strip()]
+        return len(parts) == 2 and parts[0].lower() != parts[1].lower()
+    if instr_id == "combination:repeat_prompt":
+        pr = str(kw.get("prompt_to_repeat", "")).strip().lower()
+        return bool(pr and s.lower().startswith(pr))
+    return False
+
+
+def _grade_mmlu_pro(text: str, expected_letter: str) -> bool:
+    exp = expected_letter.strip().upper()
+    m = re.search(r"(?:FINAL|ANSWER)\s*[:\-]?\s*\(?([A-J])\)?\b", text, re.IGNORECASE)
+    if m:
+        return m.group(1).upper() == exp
+    ms = re.findall(r"\b([A-J])\b", text.strip()[-48:])
+    return bool(ms and ms[-1].upper() == exp)
+
+
+def _fetch_mmlu_pro_non_stem(per_cat: int) -> List[Dict[str, Any]]:
+    rows: List[Dict[str, Any]] = []
+    for cat in _MMLU_PRO_NON_STEM_CATS:
+        qs = urllib.parse.urlencode({
+            "dataset": "TIGER-Lab/MMLU-Pro",
+            "config": "default",
+            "split": "test",
+            "where": f'"category"=\'{cat}\'',
+            "offset": 0,
+            "length": min(100, max(per_cat * 3, 24)),
+        })
+        url = f"https://datasets-server.huggingface.co/filter?{qs}"
+        raw = _http_get_cached(f"hf_mmlu_pro_{cat}.json", url)
+        cat_rows = [r["row"] for r in json.loads(raw).get("rows", [])]
+        rows.extend(_stratified_sample(cat_rows, per_cat, seed=20261214))
+    return rows
+
+
+def run_suite_everyday(
+    client: OpenAIClient,
+    tier: str = "core",
+    ifeval_limit: int = 0,
+    mmlu_limit: int = 0,
+    max_tokens: int = 1536,
+    temperature: float = 0.0,
+    top_p: float = 1.0,
+    seed: int = 42,
+    ifeval_override: Optional[List[Dict[str, Any]]] = None,
+    mmlu_override: Optional[List[Dict[str, Any]]] = None,
+) -> Dict[str, Any]:
+    """Everyday Instruction Following (google/IFEval) + Non-STEM Knowledge (TIGER-Lab/MMLU-Pro)."""
+    if ifeval_override is not None:
+        if_rows = ifeval_override
+    else:
+        raw = _http_get_cached(
+            "hf_google_ifeval.jsonl",
+            "https://huggingface.co/datasets/google/IFEval/resolve/main/ifeval_input_data.jsonl",
+        )
+        all_if = [json.loads(l) for l in raw.splitlines() if l.strip()]
+        # Exclude language:response_language (requires external langdetect) so 100% of checks are pure stdlib exact
+        if_rows = [r for r in all_if if "language:response_language" not in (r.get("instruction_id_list") or [])]
+
+    ik = ifeval_limit if ifeval_limit > 0 else (25 if tier == "core" else len(if_rows))
+    if_chosen = _stratified_sample(if_rows, ik, seed=20261214)
+
+    if mmlu_override is not None:
+        mp_chosen = mmlu_override[: (mmlu_limit if mmlu_limit > 0 else len(mmlu_override))]
+    else:
+        per_cat = max(1, (mmlu_limit // len(_MMLU_PRO_NON_STEM_CATS))) if mmlu_limit > 0 else (4 if tier == "core" else 30)
+        mp_chosen = _fetch_mmlu_pro_non_stem(per_cat)
+        if mmlu_limit > 0:
+            mp_chosen = mp_chosen[:mmlu_limit]
+
+    if_pass = mp_pass = loops = empties = 0
+    decs: List[float] = []
+    tasks: List[Dict[str, Any]] = []
+
+    for idx, row in enumerate(if_chosen):
+        r = client.chat_stream(
+            [{"role": "user", "content": row["prompt"]}],
+            max_tokens=max_tokens, temperature=temperature, top_p=top_p, seed=seed + idx,
+        )
+        ids = row.get("instruction_id_list") or []
+        kws = row.get("kwargs") or [{} for _ in ids]
+        checks = [verify_ifeval_instruction(r.content, iid, kw) for iid, kw in zip(ids, kws)]
+        ok = (r.error is None) and bool(checks) and all(checks)
+        if ok:
+            if_pass += 1
+        if r.loop_detected:
+            loops += 1
+        if r.empty_answer:
+            empties += 1
+        if r.decode_tps > 0:
+            decs.append(r.decode_tps)
+        tasks.append({
+            "suite": "ifeval",
+            "id": f"ifeval_{row.get('key', idx)}",
+            "pass": ok,
+            "constraints_passed": sum(1 for c in checks if c),
+            "constraints_total": len(checks),
+            "decode_tps": round(r.decode_tps, 2),
+            "loop": r.loop_detected,
+            "empty": r.empty_answer,
+        })
+
+    letters = "ABCDEFGHIJ"
+    for idx, row in enumerate(mp_chosen):
+        opts = "\n".join(f"{letters[i]}. {opt}" for i, opt in enumerate(row["options"][:10]))
+        prompt = (
+            f"Category: {row.get('category', 'general')}\n"
+            f"Question: {row['question']}\n\nOptions:\n{opts}\n\n"
+            "Think carefully and end your response with `FINAL: <letter>`."
+        )
+        r = client.chat_stream(
+            [{"role": "user", "content": prompt}],
+            max_tokens=max_tokens, temperature=temperature, top_p=top_p, seed=seed + 2000 + idx,
+        )
+        ok = (r.error is None) and _grade_mmlu_pro(r.content, str(row["answer"]))
+        if ok:
+            mp_pass += 1
+        if r.loop_detected:
+            loops += 1
+        if r.empty_answer:
+            empties += 1
+        if r.decode_tps > 0:
+            decs.append(r.decode_tps)
+        tasks.append({
+            "suite": "mmlu_pro",
+            "category": row.get("category", "general"),
+            "id": f"mmlupro_{row.get('question_id', idx)}",
+            "pass": ok,
+            "decode_tps": round(r.decode_tps, 2),
+            "loop": r.loop_detected,
+            "empty": r.empty_answer,
+        })
+
+    tot_p = if_pass + mp_pass
+    tot_n = len(if_chosen) + len(mp_chosen)
+    return {
+        "status": "completed",
+        "benchmark": "google/IFEval+TIGER-Lab/MMLU-Pro(Non-STEM)",
+        "tier": tier,
+        "passed": tot_p,
+        "total": tot_n,
+        "pass_pct": round(100.0 * tot_p / max(1, tot_n), 2),
+        "ifeval_pass_pct": round(100.0 * if_pass / max(1, len(if_chosen)), 2),
+        "mmlu_pro_pass_pct": round(100.0 * mp_pass / max(1, len(mp_chosen)), 2),
+        "median_decode_tps": round(percentile(decs, 50.0), 2) if decs else 0.0,
+        "loop_count": loops,
+        "empty_answer_count": empties,
+        "tasks": tasks,
+    }
+
+
+# ============================================================================
+# Area 7: Multi-Thread / Concurrent Serving Score (C=1, 4, 8)
 # ============================================================================
 def run_suite_multithread(
     client: OpenAIClient,

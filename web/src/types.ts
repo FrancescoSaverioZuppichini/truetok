@@ -27,6 +27,9 @@ export interface ReceiptRow {
   reasoningPct: number | null;
   math500Pct: number | null;
   gpqaPct: number | null;
+  everydayPct: number | null;
+  ifevalPct: number | null;
+  mmluProPct: number | null;
   soloTps: number | null;
   coldPrefillTps: number | null;
   warmTtftMs: number | null;

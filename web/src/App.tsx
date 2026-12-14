@@ -148,15 +148,15 @@ export function App() {
             <div className="eyebrow">
               Protocol v2.0 <b />{" "}
               <a href="#methodology">
-                Six suites <Icon name="arrow" size={14} />
+                Seven suites <Icon name="arrow" size={14} />
               </a>
             </div>
             <h1>
               Controlled benchmarks <span>for local LLM kernels.</span>
             </h1>
             <p>
-              Every engine is evaluated on identical reference GPUs across six standardized workloads —
-              agentic coding, unit-tested codegen, tool calling, 32K–128K retrieval, reasoning, and concurrent
+              Every engine is evaluated on identical reference GPUs across seven standardized workloads —
+              everyday instruction-following & knowledge (IFEval + MMLU-Pro), agentic coding, unit-tested codegen, tool calling, 32K–128K retrieval, STEM reasoning, and concurrent
               serving — with hardware telemetry and SHA-256 sealed receipts.
             </p>
             <div className="actions">

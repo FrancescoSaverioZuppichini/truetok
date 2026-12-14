@@ -16,7 +16,8 @@ export type Metric =
   | "humanevalPct"
   | "bfclPct"
   | "rulerPct"
-  | "reasoningPct";
+  | "reasoningPct"
+  | "everydayPct";
 
 export const lower = (key: Metric) => key === "warmTtftMs" || key === "peakVramMib";
 export const fmt = (v: number | null, digits = 1) => (v === null ? "—" : v.toFixed(digits));

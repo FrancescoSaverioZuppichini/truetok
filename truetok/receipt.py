@@ -86,7 +86,7 @@ def evaluate_conformance(tracks: Dict[str, Any], profile: str) -> Dict[str, Any]
 
     # Official v2.0 frontier suites quality & cache audit
     suite_pcts: List[float] = []
-    for sk in ("agentic_swe", "humanevalplus", "bfcl_v3", "ruler", "reasoning"):
+    for sk in ("agentic_swe", "humanevalplus", "bfcl_v3", "ruler", "reasoning", "everyday"):
         st = tracks.get(sk)
         if isinstance(st, dict) and st.get("status") == "completed" and st.get("pass_pct") is not None:
             suite_pcts.append(float(st["pass_pct"]))
