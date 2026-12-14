@@ -27,6 +27,11 @@ const marks: Record<string, string> = {
   vllm: "M1 4h6l5 11-3 7zm9 0h5l-2.5 6zm7 0h6l-8 18h-4z",
   sglang: "M7 3h16l-3 4H9l-2 3h14l-6 11H1l3-4h9l2-3H1z",
   exllamav3: "M2 3h6l4 6 4-6h6l-7 9 7 9h-6l-4-6-4 6H2l7-9z",
+  qwengine: "M12 2a9 9 0 1 0 6.4 15.4L22 21l-2.2 2.2-3.6-3.6A9 9 0 0 0 12 2m0 4a5 5 0 1 1 0 10 5 5 0 0 1 0-10m-2 3h4l-2 4z",
+  hyperqwen: "M3 3h5v7h8V3h5v18h-5v-7H8v7H3z",
+  perence: "M4 3h11a6 6 0 0 1 0 12H9v6H4zm5 4v4h6a2 2 0 0 0 0-4z",
+  quasar: "M12 1l2 8 8 2-8 2-2 8-2-8-8-2 8-2zm0 7a3 3 0 1 0 0 6 3 3 0 0 0 0-6",
+  "litert-lm": "M4 3h5v14h11v4H4z",
   "claude haiku 5.5": "M12 2l2.4 7.2L22 12l-7.6 2.8L12 22l-2.4-7.2L2 12l7.6-2.8z",
 };
 
@@ -45,7 +50,12 @@ const brandTints: Record<string, string> = {
   vllm: "#7198C9", // cobalt slate
   sglang: "#D89A6E", // raw sienna
   exllamav3: "#959FD2", // periwinkle
-  "claude haiku 5.5": "#8A8377", // brass (cloud reference)
+  qwengine: "#78B8C8", // glacial steel
+  hyperqwen: "#CF8B78", // terracotta
+  perence: "#D0A678", // sandstone
+  quasar: "#9E8ED4", // amethyst
+  "litert-lm": "#84B898", // eucalyptus
+  "claude haiku 5.5": "#8A8377", // muted neutral reference
 };
 
 export function EngineLogo({ row, size = 22 }: { row: ReceiptRow; size?: number }) {
