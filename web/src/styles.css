@@ -108,6 +108,33 @@ body {
   color-scheme: dark;
   font-variant-numeric: tabular-nums;
 }
+.app.cardMode {
+  min-height: 100vh;
+  padding: 24px 0;
+  display: flex;
+  align-items: center;
+}
+.app.cardMode .wrap {
+  width: min(1140px, calc(100% - 48px));
+}
+.app.cardMode .pareto {
+  margin: 0;
+}
+.cardBrand {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--raised);
+  font-family: var(--mono);
+  font-size: 12.5px;
+  color: var(--text);
+}
+.cardBrand svg {
+  color: var(--signal);
+}
 .app.light {
   --bg: #f4f5f8;
   --paper: #ffffff;

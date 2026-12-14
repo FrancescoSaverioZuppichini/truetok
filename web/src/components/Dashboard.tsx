@@ -10,6 +10,7 @@ interface Props {
   inspect: (target: ReceiptRow | "submit" | "run") => void;
   light: boolean;
   toggleTheme: () => void;
+  cardMode?: boolean;
 }
 
 function gpuSlug(name: string) {
@@ -245,8 +246,10 @@ export function Dashboard(props: Props) {
   );
   return (
     <>
-      <Header {...props} rows={scoped} allRows={runs} gpus={gpus} gpu={gpu} chooseGpu={chooseGpu} />
-      {datasets.length > 1 && (
+      {!props.cardMode && (
+        <Header {...props} rows={scoped} allRows={runs} gpus={gpus} gpu={gpu} chooseGpu={chooseGpu} />
+      )}
+      {!props.cardMode && datasets.length > 1 && (
         <label className="dataset">
           Dataset SHA-256
           <select
@@ -269,15 +272,17 @@ export function Dashboard(props: Props) {
       )}
       {scoped.length ? (
         <>
-          <ParetoChart {...charts} />
-          <Leaderboard
-            {...charts}
-            inspect={inspect}
-            pins={pins}
-            setPins={setPins}
-            filters={filters}
-            reset={reset}
-          />
+          <ParetoChart {...charts} gpu={gpu} cardMode={props.cardMode} />
+          {!props.cardMode && (
+            <Leaderboard
+              {...charts}
+              inspect={inspect}
+              pins={pins}
+              setPins={setPins}
+              filters={filters}
+              reset={reset}
+            />
+          )}
         </>
       ) : (
         <div className="panel queuedState">

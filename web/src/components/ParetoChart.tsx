@@ -361,42 +361,67 @@ function Diagram({ pts, selected, select, active, highlight, axis }: DiagramProp
   );
 }
 
-export function ParetoChart(props: ChartProps) {
+export function ParetoChart(props: ChartProps & { gpu?: string; cardMode?: boolean }) {
   const [axis, setAxis] = useState<Axis>("soloTps");
   const preset = presets[axis];
   const pts = useMemo(() => points(props.rows, axis, preset.score), [props.rows, axis, preset]);
+  const shortGpu = (props.gpu ?? "").replace(/^NVIDIA (GeForce )?/, "");
+  const vramGb = props.rows[0]?.vramTotalMib ? Math.round(props.rows[0].vramTotalMib / 1024) : null;
   return (
     <article className="panel pareto">
       <div className="chartHead">
         <div className="title">
-          <span className="eyebrow">Fig. 1 · Quadrant</span>
-          <h2>Quality × {axis === "tpsPerWatt" ? "Efficiency" : "Speed"}</h2>
+          {props.cardMode ? (
+            <>
+              <span className="eyebrow">
+                Qwen4-35B-A3B · {props.rows.length} engines · 7 deterministic suites
+              </span>
+              <h2>
+                {shortGpu}
+                {vramGb ? ` (${vramGb} GB)` : ""} — Quality × Speed
+              </h2>
+            </>
+          ) : (
+            <>
+              <span className="eyebrow">Fig. 1 · Quadrant</span>
+              <h2>Quality × {axis === "tpsPerWatt" ? "Efficiency" : "Speed"}</h2>
+            </>
+          )}
         </div>
         <div className="legends">
-        <span
-          className="legend"
-          title="No other conforming engine improves one metric without sacrificing the other"
-        >
-          Pareto frontier
-        </span>
-        <span className="legend medians">Quadrant midlines</span>
+          <span
+            className="legend"
+            title="No other conforming engine improves one metric without sacrificing the other"
+          >
+            Pareto frontier
+          </span>
+          <span className="legend medians">Quadrant midlines</span>
         </div>
-        <div className="modes" role="group" aria-label="Quadrant presets">
-          {(Object.keys(presets) as Axis[]).map((k) => (
-            <button
-              key={k}
-              aria-pressed={k === axis}
-              title={
-                k === "warmTtftMs"
-                  ? "Average of Agentic SWE, HumanEval+ and BFCL v3 versus " + presets[k].x
-                  : presets[k].y + " versus " + presets[k].x
-              }
-              onClick={() => setAxis(k)}
-            >
-              {presets[k].tab}
-            </button>
-          ))}
-        </div>
+        {props.cardMode ? (
+          <div className="cardBrand">
+            <svg viewBox="0 0 36 32" width="22" height="20" aria-hidden="true" fill="currentColor">
+              <path d="M7 2h29l-3.6 6.4H3.4zM11.5 11H19L8.5 30H1zM22.4 11H30L19.5 30H12z" />
+            </svg>
+            <strong>truetok.dev</strong>
+          </div>
+        ) : (
+          <div className="modes" role="group" aria-label="Quadrant presets">
+            {(Object.keys(presets) as Axis[]).map((k) => (
+              <button
+                key={k}
+                aria-pressed={k === axis}
+                title={
+                  k === "warmTtftMs"
+                    ? "Average of Agentic SWE, HumanEval+ and BFCL v3 versus " + presets[k].x
+                    : presets[k].y + " versus " + presets[k].x
+                }
+                onClick={() => setAxis(k)}
+              >
+                {presets[k].tab}
+              </button>
+            ))}
+          </div>
+        )}
       </div>
       {pts.length ? (
         <Diagram {...props} pts={pts} axis={axis} />
