@@ -58,11 +58,32 @@ const brandTints: Record<string, string> = {
   "claude haiku 5.5": "#8A8377", // muted neutral reference
 };
 
+const localLogos: Record<string, string> = {
+  qwen4_fast: "/assets/logos/qwen4_fast.png",
+  tqllm: "/assets/logos/tqllm.png",
+  strata: "/assets/logos/strata.png",
+  "llama.cpp": "/assets/logos/llama.cpp.png",
+  betelgeuse: "/assets/logos/betelgeuse.png",
+  qengine: "/assets/logos/qengine.png",
+  qwengine: "/assets/logos/qwengine.png",
+  hyperqwen: "/assets/logos/hyperqwen.png",
+  basalt: "/assets/logos/basalt.png",
+  ollama: "/assets/logos/ollama.png",
+  koboldcpp: "/assets/logos/koboldcpp.png",
+  exllamav3: "/assets/logos/exllamav3.png",
+  vllm: "/assets/logos/vllm.png",
+  sglang: "/assets/logos/sglang.png",
+  perence: "/assets/logos/perence.png",
+  quasar: "/assets/logos/quasar.png",
+  "litert-lm": "/assets/logos/litert-lm.png",
+  "claude haiku 5.5": "/assets/logos/claude-haiku-5.5.png",
+};
+
 export function EngineLogo({ row, size = 22 }: { row: ReceiptRow; size?: number }) {
-  const [loaded, setLoaded] = useState("");
   const [failed, setFailed] = useState("");
   const key = row.engine.trim().toLowerCase();
   const path = marks[key];
+  const src = localLogos[key] || row.logoUrl;
   const tint = brandTints[key] ?? "#A8A196";
   const tileStyle = {
     width: size,
@@ -71,19 +92,14 @@ export function EngineLogo({ row, size = 22 }: { row: ReceiptRow; size?: number 
   } as CSSProperties;
   return (
     <span className="mark" style={tileStyle} aria-hidden="true">
-      {row.logoUrl && failed !== row.logoUrl && (
+      {src && failed !== src ? (
         <img
-          key={row.logoUrl}
-          src={row.logoUrl}
+          key={src}
+          src={src}
           alt=""
-          hidden={loaded !== row.logoUrl}
-          onLoad={({ currentTarget: image }) => {
-            if (image.complete && image.naturalWidth > 0) setLoaded(row.logoUrl);
-          }}
-          onError={() => setFailed(row.logoUrl)}
+          onError={() => setFailed(src)}
         />
-      )}
-      {(!row.logoUrl || failed === row.logoUrl || loaded !== row.logoUrl) && (
+      ) : (
         <svg viewBox="0 0 24 24" fill="currentColor" fillRule="evenodd">
           {path ? (
             <path d={path} />
