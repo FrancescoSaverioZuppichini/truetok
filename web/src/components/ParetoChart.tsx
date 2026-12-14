@@ -142,14 +142,18 @@ function geometry(pts: Dot[], axis: Axis, width: number) {
   const ys = pts.map((p) => p.y);
   if (ref) ys.push(ref.score);
   const rawMin = Math.max(0, Math.min(...ys) - 1.5);
-  const rawMax = Math.min(100, Math.max(...ys) + 1.5);
+  const rawMax = Math.min(100, Math.max(...ys) + 1.2);
   const rawSpan = Math.max(4, rawMax - rawMin);
-  const yStep = rawSpan <= 6 ? 1 : rawSpan <= 14 ? 2 : rawSpan <= 30 ? 5 : 10;
+  // Choose a clean even step and even tick count so the crosshair splits 4 equal quadrants cleanly.
+  const yStep = rawSpan <= 6 ? 1 : rawSpan <= 12 ? 2 : rawSpan <= 24 ? 5 : 10;
   const yMin = Math.max(0, Math.floor(rawMin / yStep) * yStep);
-  const yMax = Math.min(100, Math.ceil(rawMax / yStep) * yStep);
-  const xMax = niceCeil(Math.max(...pts.map((p) => p.x)) * 1.1);
+  let yMax = Math.min(100, Math.ceil(rawMax / yStep) * yStep);
+  if (Math.round((yMax - yMin) / yStep) % 2 !== 0 && yMax + yStep <= 100) {
+    yMax += yStep;
+  }
+  const xMax = niceCeil(Math.max(...pts.map((p) => p.x)) * 1.12);
   const sx = (x: number) => width * (lower(axis) ? 1 - x / xMax : x / xMax);
-  let height = compact ? Math.max(294, pts.length * 32) : 304;
+  let height = compact ? Math.max(300, pts.length * 32) : 340;
   const sy = (y: number) => (height * (yMax - y)) / (yMax - yMin);
   const positions = () => pts.map((p) => ({ row: p.row, x: sx(p.x), y: sy(p.y) }));
   const frontierRows = frontier(pts, axis);
@@ -165,14 +169,13 @@ function geometry(pts: Dot[], axis: Axis, width: number) {
     dots = positions();
     labels = layout(dots, edge(), width, height, compact, reserved());
   }
-  const mx = sx(median(pts.map((p) => p.x)));
-  const my = sy(median(pts.map((p) => p.y)));
+  // Exact 50% / 50% centered crosshairs -> 4 perfectly even quadrants (never skewed!).
+  const mx = width / 2;
+  const my = height / 2;
   const line = edge()
     .map((p) => [p.x, p.y].join(","))
     .join(" ");
-  const span = xMax / 10 ** Math.floor(Math.log10(xMax));
-  const intervals = span < 3 ? span * 4 : span < 5 ? span * 2 : span;
-  const ticks = Math.round(compact && intervals % 2 === 0 ? intervals / 2 : intervals);
+  const ticks = compact ? 4 : 6;
   const yTicks: number[] = [];
   for (let y = yMin; y <= yMax; y += yStep) yTicks.push(y);
   return { dots, labels, frontierRows, height, mx, my, line, xMax, sx, sy, ticks, yTicks };
@@ -185,12 +188,17 @@ type DiagramProps = ChartProps & {
 
 function Diagram({ pts, selected, select, active, highlight, axis }: DiagramProps) {
   const ref = useRef<HTMLDivElement>(null);
-  const [width, setWidth] = useState(720);
+  const [width, setWidth] = useState(980);
   useLayoutEffect(() => {
-    const observer = new ResizeObserver(([entry]) => {
-      setWidth(Math.max(1, Math.floor(entry.contentRect.width)));
-    });
-    observer.observe(ref.current!);
+    const el = ref.current;
+    if (!el) return;
+    const measure = () => {
+      const w = Math.floor(el.getBoundingClientRect().width);
+      if (w > 0) setWidth(w);
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(el);
     return () => observer.disconnect();
   }, []);
   const { dots, labels, frontierRows, height, mx, my, line, xMax, sx, sy, ticks, yTicks } = useMemo(
@@ -370,7 +378,7 @@ export function ParetoChart(props: ChartProps) {
         >
           Pareto frontier
         </span>
-        <span className="legend medians">Medians</span>
+        <span className="legend medians">Quadrant midlines</span>
         </div>
         <div className="modes" role="group" aria-label="Quadrant presets">
           {(Object.keys(presets) as Axis[]).map((k) => (

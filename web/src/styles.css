@@ -50,7 +50,7 @@
   --serif: "Instrument Serif", "Iowan Old Style", Georgia, serif;
   scroll-behavior: smooth;
   scroll-padding-top: 24px;
-  background: #141519;
+  background: #0c0d11;
 }
 :root:has(.app.light) {
   color-scheme: light;
@@ -73,34 +73,34 @@ body {
 
 /* ---------- Material tokens ---------- */
 .app {
-  --bg: #141519;
-  --paper: #1b1d22;
-  --raised: #24272f;
-  --sunken: #111216;
-  --border: rgba(226, 232, 240, 0.085);
-  --line: rgba(226, 232, 240, 0.16);
-  --hi: rgba(255, 255, 255, 0.05);
-  --text: #f2f4f8;
-  --secondary: #9ca3af;
-  --muted: #6e7685;
-  --signal: #7b93ff;
-  --signalInk: #a5b4fc;
-  --onSignal: #0d101b;
-  --sage: #6cc79a;
+  --bg: #0c0d11;
+  --paper: #13151b;
+  --raised: #1c1f28;
+  --sunken: #090a0e;
+  --border: rgba(255, 255, 255, 0.11);
+  --line: rgba(255, 255, 255, 0.2);
+  --hi: rgba(255, 255, 255, 0.08);
+  --text: #ffffff;
+  --secondary: #b4bccb;
+  --muted: #7b8496;
+  --signal: #6382ff;
+  --signalInk: #9db2ff;
+  --onSignal: #ffffff;
+  --sage: #3dd68c;
   --brass: #8b93a6;
   --brassInk: #a3abbd;
-  --r2: #f2f4f8;
-  --r3: #d2d7e0;
-  --mid: #9ca3af;
-  --last: #6b7280;
-  --grid: rgba(226, 232, 240, 0.06);
+  --r2: #f3f5f9;
+  --r3: #cfd6e3;
+  --mid: #9aa3b4;
+  --last: #6f788a;
+  --grid: rgba(255, 255, 255, 0.075);
   --shadow:
-    0 1px 0 rgba(0, 0, 0, 0.35),
-    0 22px 44px -28px rgba(0, 0, 0, 0.85);
-  --grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .92 0 0 0 0 .94 0 0 0 0 1 .04 0 0 0 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+    0 1px 0 rgba(0, 0, 0, 0.55),
+    0 24px 48px -24px rgba(0, 0, 0, 0.92);
+  --grain: none;
   --pad: 24px;
   background:
-    linear-gradient(180deg, rgba(20, 21, 25, 0.34) 0%, rgba(20, 21, 25, 0.72) 480px, var(--bg) 820px),
+    linear-gradient(180deg, rgba(12, 13, 17, 0.62) 0%, rgba(12, 13, 17, 0.88) 420px, var(--bg) 720px),
     url("/assets/wafer-bg.jpg") center top / min(1920px, 100%) auto no-repeat,
     var(--bg);
   color: var(--text);

@@ -132,7 +132,8 @@ export function loadReceipts(): ReceiptRow[] {
 
     const sha = String(rec.receipt_sha256 ?? "");
     const engine = String(g(rec, "engine", "name") ?? "unknown");
-    const model = String(g(rec, "model", "name") ?? "unknown");
+    const rawModel = String(g(rec, "model", "name") ?? "unknown");
+    const model = /qwen4[-_ ]?35b[-_ ]?a3b/i.test(rawModel) ? "Qwen4-35B-A3B" : rawModel;
     const defaults = engineDefaults[engine.trim().toLowerCase()];
     const isQwen4 = /\bQwen4-35B-A3B\b/i.test(model);
     // Keep presentation defaults separate from the sealed receipt.
