@@ -439,7 +439,7 @@ def run_suite_bfcl(
 def _build_ruler_task(kind: str, target_tokens: int, seed: int, nonce: str) -> Tuple[str, str]:
     """Deterministic RULER-style natural-language multi-key NIAH or 4-hop variable tracking."""
     rng = random.Random(seed)
-    target_chars = max(1024, int(target_tokens * 3.85))
+    target_chars = max(1024, int(target_tokens * 2.90))
     filler_topics = (
         "telemetry pipeline", "storage controller", "network fabric", "scheduler queue",
         "shader compiler", "packet broker", "index compactor", "audit logger",

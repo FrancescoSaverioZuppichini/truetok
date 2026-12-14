@@ -87,7 +87,7 @@ def build_haystack_prompt(
         "INCIDENT-VERIFICATION-NOTE above? Reply with ONLY the token (format TTK-XXXXXX-XNN)."
     )
 
-    target_chars = max(512, int(target_tokens * 3.85))
+    target_chars = max(512, int(target_tokens * 2.90))
     body_budget = max(256, target_chars - len(header) - len(footer) - len(needle_line))
     insert_at = int(body_budget * max(0.05, min(0.95, depth_frac)))
 
