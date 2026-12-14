@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import { fmt, lower, frontier, points, type Axis } from "../metrics";
 import type { ReceiptRow } from "../types";
-import { signature, type ChartProps } from "./Engines";
+import { EngineLogo, signature, type ChartProps } from "./Engines";
 import { Icon } from "./UI";
 
 const overall = { y: "Composite quality", score: (row: ReceiptRow) => row.qualityPct };
@@ -249,7 +249,10 @@ function Diagram({ pts, selected, select, axis }: DiagramProps) {
                 height: box.h,
               }}
             >
-              <b>{row.engine}</b>
+              <b style={{ display: "inline-flex", alignItems: "center", gap: 5 }}>
+                <EngineLogo row={row} size={14} />
+                {row.engine}
+              </b>
               <span>
                 {measurement} · {quality}
               </span>

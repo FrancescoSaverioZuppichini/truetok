@@ -4,6 +4,7 @@ export interface ReceiptRow {
   engine: string;
   engineVersion: string;
   engineRepo: string;
+  logoUrl: string;
   hfUrl: string;
   deployCmd: string;
   launchCmd: string;
