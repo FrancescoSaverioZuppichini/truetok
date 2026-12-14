@@ -1,0 +1,139 @@
+import type { ReceiptRow } from "./types";
+
+const rawModules = import.meta.glob("../../receipts/**/*.json", {
+  eager: true,
+  import: "default",
+}) as Record<string, Record<string, unknown>>;
+
+function g(obj: unknown, ...keys: string[]): unknown {
+  let cur: unknown = obj;
+  for (const k of keys) {
+    if (!cur || typeof cur !== "object" || !(k in (cur as Record<string, unknown>))) return undefined;
+    cur = (cur as Record<string, unknown>)[k];
+  }
+  return cur;
+}
+
+function num(v: unknown): number | null {
+  return typeof v === "number" && Number.isFinite(v) ? v : null;
+}
+
+export function loadReceipts(): ReceiptRow[] {
+  const rows: ReceiptRow[] = [];
+  for (const [path, rec] of Object.entries(rawModules)) {
+    if (!rec || typeof rec !== "object" || rec.schema !== "truetok.receipt.v1") continue;
+    const tracks = (rec.tracks ?? {}) as Record<string, unknown>;
+    const ag = (tracks.agentic_swe ?? {}) as Record<string, unknown>;
+    const he = (tracks.humanevalplus ?? {}) as Record<string, unknown>;
+    const bf = (tracks.bfcl_v3 ?? {}) as Record<string, unknown>;
+    const ru = (tracks.ruler ?? {}) as Record<string, unknown>;
+    const re = (tracks.reasoning ?? {}) as Record<string, unknown>;
+    const mt = ((tracks.multithread ?? tracks.track3_concurrency) ?? {}) as Record<string, unknown>;
+    const t0q = (tracks.track0_quality ?? {}) as Record<string, unknown>;
+    const t1 = (tracks.track1_solo ?? {}) as Record<string, unknown>;
+    const t2 = (tracks.track2_longctx ?? {}) as Record<string, unknown>;
+
+    const suitePcts = [ag, he, bf, ru, re]
+      .filter((s) => s.status === "completed" && num(s.pass_pct) !== null)
+      .map((s) => num(s.pass_pct) as number);
+    const qualityPct =
+      suitePcts.length > 0
+        ? Math.round((suitePcts.reduce((a, b) => a + b, 0) / suitePcts.length) * 100) / 100
+        : num(t0q.pass_pct);
+
+    const decCands = [ag, he, bf, ru, re]
+      .map((s) => num(s.median_decode_tps))
+      .filter((x): x is number => x !== null && x > 0);
+    const soloTps =
+      decCands.length > 0
+        ? Math.round((decCands.reduce((a, b) => a + b, 0) / decCands.length) * 100) / 100
+        : num(g(t1, "arms", "greedy", "overall_median_decode_tps"));
+
+    const tiers = Array.isArray(t2.tiers) ? (t2.tiers as Record<string, unknown>[]) : [];
+    const deepest = tiers.length > 0 ? tiers[tiers.length - 1] : {};
+    const warmTtftMs =
+      num(ag.median_next_turn_ttft_ms) ??
+      num(ru.median_warm_next_turn_ttft_ms) ??
+      num(g(deepest, "warm_next_turn", "ttft_ms"));
+
+    const coldPrefillTps =
+      num(ru.median_cold_prefill_tps) ?? num(g(deepest, "cold", "prefill_tps"));
+
+    const meanPowerW = num(g(rec, "telemetry", "mean_power_w")) ?? 0;
+    const tpsPerWatt =
+      soloTps !== null && meanPowerW > 0
+        ? Math.round((soloTps / meanPowerW) * 1000) / 1000
+        : null;
+
+    const loopCount = [ag, he, bf, ru, re, t0q].reduce(
+      (acc, s) => acc + (num(s.loop_count) ?? 0),
+      0
+    );
+    const emptyAnswerCount = [he, re, t0q].reduce(
+      (acc, s) => acc + (num(s.empty_answer_count) ?? 0),
+      0
+    );
+
+    const sha = String(rec.receipt_sha256 ?? "");
+    rows.push({
+      id: sha.slice(0, 12) || path,
+      sourceFile: path.replace(/^\.\.\/\.\.\//, ""),
+      engine: String(g(rec, "engine", "name") ?? "unknown"),
+      engineVersion: String(g(rec, "engine", "version") ?? "?"),
+      engineRepo: String(g(rec, "engine", "repo") ?? ""),
+      launchCmd: String(g(rec, "engine", "launch_cmd") ?? ""),
+      drafter: String(g(rec, "engine", "drafter") ?? "none"),
+      gpu: String(g(rec, "hardware", "gpu_name") ?? "unknown"),
+      vramTotalMib: num(g(rec, "hardware", "vram_total_mib")) ?? 0,
+      powerLimitW: num(g(rec, "hardware", "power_limit_w")) ?? 0,
+      model: String(g(rec, "model", "name") ?? "unknown"),
+      quant: String(g(rec, "model", "quant") ?? "unknown"),
+      kvDtype: String(g(rec, "model", "kv_dtype") ?? "unknown"),
+      profile: String(rec.profile ?? "default"),
+      protocolVersion: String(rec.protocol_version ?? "2.0.0"),
+      timestampUtc: String(rec.timestamp_utc ?? ""),
+      conforming: Boolean(g(rec, "conformance", "conforming")),
+      badges: Array.isArray(g(rec, "conformance", "badges"))
+        ? (g(rec, "conformance", "badges") as string[])
+        : [],
+      warnings: Array.isArray(g(rec, "conformance", "warnings"))
+        ? (g(rec, "conformance", "warnings") as string[])
+        : [],
+      qualityPct,
+      agenticPct: num(ag.pass_pct),
+      agenticWallS: num(ag.median_wall_s_per_solved),
+      humanevalPct: num(he.pass_pct),
+      bfclPct: num(bf.pass_pct),
+      rulerPct: num(ru.pass_pct),
+      reasoningPct: num(re.pass_pct),
+      math500Pct: num(re.math500_pass_pct),
+      gpqaPct: num(re.gpqa_diamond_pass_pct),
+      soloTps,
+      coldPrefillTps,
+      warmTtftMs,
+      c1AggTps: num(mt.c1_agg_tps),
+      c4AggTps: num(mt.c4_agg_tps),
+      c8AggTps: num(mt.c8_agg_tps),
+      c4ScalingX: num(mt.c4_scaling_x),
+      c8ScalingX: num(mt.c8_scaling_x),
+      peakVramMib: num(g(rec, "telemetry", "peak_vram_mib")) ?? 0,
+      meanPowerW,
+      tpsPerWatt,
+      swapDeltaMib: num(g(rec, "telemetry", "swap_delta_mib")) ?? 0,
+      loopCount,
+      emptyAnswerCount,
+      receiptSha256: sha,
+      datasetSha256: String(rec.dataset_sha256 ?? ""),
+      raw: rec,
+    });
+  }
+
+  rows.sort((a, b) => {
+    if (a.conforming !== b.conforming) return a.conforming ? -1 : 1;
+    const qa = a.qualityPct ?? -1;
+    const qb = b.qualityPct ?? -1;
+    if (qb !== qa) return qb - qa;
+    return (b.soloTps ?? 0) - (a.soloTps ?? 0);
+  });
+  return rows;
+}
