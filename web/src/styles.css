@@ -100,8 +100,8 @@ body {
   --grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .92 0 0 0 0 .94 0 0 0 0 1 .04 0 0 0 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
   --pad: 24px;
   background:
-    var(--grain),
-    radial-gradient(ellipse 65% 32% at 50% -8%, rgba(123, 147, 255, 0.075), transparent 72%),
+    linear-gradient(180deg, rgba(20, 21, 25, 0.34) 0%, rgba(20, 21, 25, 0.72) 480px, var(--bg) 820px),
+    url("/assets/wafer-bg.jpg") center top / min(1920px, 100%) auto no-repeat,
     var(--bg);
   color: var(--text);
   min-height: 100vh;
