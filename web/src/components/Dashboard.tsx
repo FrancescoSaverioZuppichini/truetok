@@ -63,56 +63,62 @@ function Header({
           </button>
         </div>
       </div>
-      <div className="scope">
-        {scopeSource.length > 0 && (
-          <>
-            <span>
-              Model <b>{scope((r) => r.model)}</b>
-            </span>
-            <span>
-              Quant <b>{scope((r) => r.quant)}</b>
-            </span>
-          </>
-        )}
-        <a href="#methodology">
-          <Icon name="layers" size={15} />
-          {suites.length} Suites
-        </a>
-        <a className="methodLink" href="#methodology">
-          Methodology <span>↓</span>
-        </a>
-      </div>
-      <div role="tablist" aria-label="Target GPU" className="gpuBar">
-        {gpus.map((name) => {
-          const matched = allRows.filter((r) => r.gpu === name);
-          const count = matched.length;
-          const vramGb =
-            matched[0]?.vramTotalMib
+      <section className="rig" aria-label="Benchmark scope">
+        <div role="tablist" aria-label="Target GPU" className="gpuBar">
+          {gpus.map((name) => {
+            const matched = allRows.filter((r) => r.gpu === name);
+            const count = matched.length;
+            const vramGb = matched[0]?.vramTotalMib
               ? Math.round(matched[0].vramTotalMib / 1024)
               : name.includes("5090")
                 ? 32
                 : name.includes("3090") || name.includes("4090")
                   ? 24
                   : null;
-          return (
-            <button
-              key={name}
-              role="tab"
-              aria-selected={gpu === name}
-              className="gpuTab"
-              title={name}
-              onClick={() => chooseGpu(name)}
-            >
-              <Icon name="gpu" size={18} />
-              <strong>{name.replace(/^NVIDIA (GeForce )?/, "")}</strong>
-              {vramGb && <span className="gpuVram">{vramGb} GB</span>}
-              <span className={`gpuBadge${count === 0 ? " queued" : ""}`}>
-                {count > 0 ? `${count} engine${count === 1 ? "" : "s"}` : "Queued"}
+            const vendor = name.match(/^NVIDIA (GeForce )?/)?.[0].trim();
+            return (
+              <button
+                key={name}
+                role="tab"
+                aria-selected={gpu === name}
+                className={`gpuTab${count === 0 ? " queued" : ""}`}
+                title={name}
+                onClick={() => chooseGpu(name)}
+              >
+                <span className="led" aria-hidden="true" />
+                <span className="gpuName">
+                  {vendor && <small>{vendor}</small>}
+                  <strong>{name.replace(/^NVIDIA (GeForce )?/, "")}</strong>
+                </span>
+                <span className="gpuMeta">
+                  {vramGb && <b>{vramGb} GB</b>}
+                  <span>{count > 0 ? `${count} engine${count === 1 ? "" : "s"}` : "Queued"}</span>
+                </span>
+              </button>
+            );
+          })}
+        </div>
+        <div className="scope">
+          {scopeSource.length > 0 && (
+            <>
+              <span className="field">
+                <small>Model</small>
+                <b>{scope((r) => r.model)}</b>
               </span>
-            </button>
-          );
-        })}
-      </div>
+              <span className="field">
+                <small>Quant</small>
+                <b>{scope((r) => r.quant)}</b>
+              </span>
+            </>
+          )}
+          <a className="field methodLink" href="#methodology">
+            <small>Protocol</small>
+            <b>
+              {suites.length} suites <span aria-hidden="true">↓</span>
+            </b>
+          </a>
+        </div>
+      </section>
     </header>
   );
 }
@@ -223,14 +229,11 @@ export function Dashboard(props: Props) {
           />
         </>
       ) : (
-        <div className="panel noResults" style={{ padding: "48px 24px", textAlign: "center" }}>
-          <p style={{ color: "var(--text)", fontWeight: 600, marginBottom: 6 }}>
-            {gpu.replace(/^NVIDIA (GeForce )?/, "")} results queued
-          </p>
-          <p style={{ color: "var(--secondary)", marginBottom: 16 }}>
-            10-engine Blackwell sweep is next up on this exact 7-suite protocol.
-          </p>
-          <div style={{ display: "inline-flex", gap: 10 }}>
+        <div className="panel queuedState">
+          <span className="eyebrow">Next on the bench</span>
+          <h3>{gpu.replace(/^NVIDIA (GeForce )?/, "")} results queued</h3>
+          <p>10-engine Blackwell sweep is next up on this exact 7-suite protocol.</p>
+          <div className="actions">
             {gpus[0] && gpus[0] !== gpu && (
               <button className="btn" onClick={() => chooseGpu(gpus[0])}>
                 View {gpus[0].replace(/^NVIDIA (GeForce )?/, "")}

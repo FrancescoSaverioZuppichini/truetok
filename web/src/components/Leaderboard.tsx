@@ -16,8 +16,11 @@ const overview: Column[] = [
   { key: "peakVramMib", name: "VRAM" },
   { key: "tpsPerWatt", name: "tok/s/W" },
 ];
-const breakdown: Column[] = suites.map(({ key, label }) => ({ key, name: label }));
+const breakdown: Column[] = suites
+  .filter(({ key }) => key !== "rulerPct")
+  .map(({ key, label }) => ({ key, name: label }));
 const hardware: Column[] = [
+  { key: "rulerPct", name: "128K RULER" },
   { key: "totalTokens", name: "Tokens" },
   { key: "runTimeSec", name: "Run time" },
   { key: "c4ScalingX", name: "C=4 scale" },
@@ -31,7 +34,7 @@ const hardware: Column[] = [
 ];
 
 const haikuRef: Partial<Record<Column["key"], string>> = {
-  qualityPct: "91.5%*",
+  qualityPct: "88.6%*",
   humanevalPct: "96.7%",
   rulerPct: "100%",
   reasoningPct: "90.0%",
@@ -39,7 +42,7 @@ const haikuRef: Partial<Record<Column["key"], string>> = {
   kvDtype: "cloud",
   drafter: "cloud",
 };
-const views = { Overview: overview, "7-Suite Breakdown": breakdown, "Hardware & Telemetry": hardware };
+const views = { Overview: overview, "Suite Breakdown": breakdown, "Hardware & Telemetry": hardware };
 type View = keyof typeof views;
 const isMetric = (key: Column["key"]): key is Metric => !["kvDtype", "drafter", "proof"].includes(key);
 
@@ -191,9 +194,12 @@ export function Leaderboard({ rows, active, highlight, inspect, pins, setPins, f
       {pins.length > 0 && <Comparison pins={pins} setPins={setPins} />}
       <div className="panel leaderboard">
         <div className="tableHead">
-          <h2>
-            Leaderboard<span className="count">{rows.length}</span>
-          </h2>
+          <div className="title">
+            <span className="eyebrow">Table 1 · Ranked per column</span>
+            <h2>
+              Leaderboard<span className="count">{rows.length}</span>
+            </h2>
+          </div>
           <div className="modes" role="group" aria-label="Table view">
             {(Object.keys(views) as View[]).map((name) => (
               <button
@@ -216,7 +222,7 @@ export function Leaderboard({ rows, active, highlight, inspect, pins, setPins, f
               >
                 <span>{name}</span>
                 <span className="compactView">
-                  {name === "Overview" ? name : name === "7-Suite Breakdown" ? "7 Suites" : "Hardware"}
+                  {name === "Overview" ? name : name === "Suite Breakdown" ? "Suites" : "Hardware"}
                 </span>
               </button>
             ))}
@@ -293,7 +299,7 @@ export function Leaderboard({ rows, active, highlight, inspect, pins, setPins, f
                   >
                     <td>
                       <div className="rank">
-                        {i + 1}
+                        <span className="rankNo">{String(i + 1).padStart(2, "0")}</span>
                         <button
                           className="iconBtn"
                           aria-pressed={pin >= 0}
@@ -348,7 +354,7 @@ export function Leaderboard({ rows, active, highlight, inspect, pins, setPins, f
               })}
               <tr
                 className="cloudRow"
-                title="Cloud API reference measured via claude -p on 4 text suites (HE+ 96.7%, RULER 100%, MATH/GPQA 90.0%, Everyday 79.2%). Agentic & BFCL omitted (no native OpenAI tool schema)."
+                title="Cloud API reference measured via claude -p on 3 non-RULER text suites (HE+ 96.7%, MATH/GPQA 90.0%, Everyday 79.2%; RULER 100%). Agentic & BFCL omitted (no native OpenAI tool schema)."
               >
                 <td>
                   <div className="rank">
@@ -360,7 +366,7 @@ export function Leaderboard({ rows, active, highlight, inspect, pins, setPins, f
                     <EngineLogo row={{ engine: "Claude Haiku 5.5", logoUrl: "" } as ReceiptRow} size={24} />
                     <span>
                       <strong>Claude Haiku 5.5</strong>
-                      <small>Anthropic Cloud API · 4-suite text avg*</small>
+                      <small>Cloud API reference · 3-suite text avg*</small>
                     </span>
                   </div>
                 </td>

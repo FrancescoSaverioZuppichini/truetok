@@ -30,21 +30,22 @@ const marks: Record<string, string> = {
   "claude haiku 5.5": "M12 2l2.4 7.2L22 12l-7.6 2.8L12 22l-2.4-7.2L2 12l7.6-2.8z",
 };
 
-// Tasteful brand icon tints live strictly inside each small app-icon tile.
+// Mineral pigment tints: each mark reads instantly, yet every tile is cut
+// from the same warm graphite stock as the rest of the instrument.
 const brandTints: Record<string, string> = {
-  qwen4_fast: "#34D399",
-  tqllm: "#38BDF8",
-  strata: "#FBBF24",
-  "llama.cpp": "#A5B4FC",
-  betelgeuse: "#22D3EE",
-  qengine: "#FB7185",
-  ollama: "#E2E8F0",
-  koboldcpp: "#C084FC",
-  basalt: "#2DD4BF",
-  vllm: "#60A5FA",
-  sglang: "#FDBA74",
-  exllamav3: "#818CF8",
-  "claude haiku 5.5": "#F59E0B",
+  qwen4_fast: "#A99CDB", // Qwen violet, dusted
+  tqllm: "#7EA3C8", // blued steel
+  strata: "#D3A95C", // ochre
+  "llama.cpp": "#D6CBB6", // bone
+  betelgeuse: "#D5846A", // iron oxide
+  qengine: "#C98DA0", // rose clay
+  ollama: "#B9B2A5", // pebble
+  koboldcpp: "#B693BE", // mauve
+  basalt: "#8FA595", // lichen
+  vllm: "#7198C9", // cobalt slate
+  sglang: "#D89A6E", // raw sienna
+  exllamav3: "#959FD2", // periwinkle
+  "claude haiku 5.5": "#8A8377", // brass (cloud reference)
 };
 
 export function EngineLogo({ row, size = 22 }: { row: ReceiptRow; size?: number }) {
@@ -52,7 +53,7 @@ export function EngineLogo({ row, size = 22 }: { row: ReceiptRow; size?: number 
   const [failed, setFailed] = useState("");
   const key = row.engine.trim().toLowerCase();
   const path = marks[key];
-  const tint = brandTints[key] ?? "#94A3B8";
+  const tint = brandTints[key] ?? "#A8A196";
   const tileStyle = {
     width: size,
     height: size,

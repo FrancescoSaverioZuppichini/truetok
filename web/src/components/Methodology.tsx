@@ -189,15 +189,18 @@ export function Methodology() {
   return (
     <section id="methodology">
       <div className="sectionTitle">
-        <h2>Methodology</h2>
+        <div className="title">
+          <span className="eyebrow">Appendix · Protocol</span>
+          <h2>Methodology</h2>
+        </div>
         <a href={repo + "/blob/main/truetok/suites.py"} target="_blank" rel="noreferrer">
           Suite source <Icon name="external" size={15} />
         </a>
       </div>
       <p className="overview">
-        Composite quality gives equal weight to the six quality suites. Solo throughput averages the median
-        decode rates for HumanEval+, RULER, reasoning and everyday tasks. The seventh suite measures
-        concurrent serving and hardware use.
+        Composite quality averages the five discriminating quality suites (Agentic SWE, HumanEval+, BFCL v3,
+        MATH/GPQA and Everyday). RULER 128K serves as the long-context integrity, cold prefill and warm
+        next-turn TTFT gate, while Suite 7 measures concurrent serving and hardware use.
       </p>
       <div className="suites">
         {suites.map(({ name, mode, summary, details }, i) => (

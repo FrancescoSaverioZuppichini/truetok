@@ -45,8 +45,16 @@ type Dot = ReturnType<typeof points>[number];
 
 // Reserve markers and corner captions first. Prefer a short side label, then
 // search around the point. Extend the plot for very dense sets of receipts.
-function layout(dots: Dot[], edge: Dot[], width: number, height: number, compact: boolean) {
+function layout(
+  dots: Dot[],
+  edge: Dot[],
+  width: number,
+  height: number,
+  compact: boolean,
+  reserved: Rect[] = [],
+) {
   const occupied: Rect[] = [
+    ...reserved,
     ...dots.map(({ x, y }) => ({ x: x - 10, y: y - 10, w: 20, h: 20 })),
     { x: 0, y: 0, w: compact ? 122 : 150, h: 32 },
     { x: width - 112, y: 0, w: 112, h: 32 },
@@ -118,18 +126,27 @@ function layout(dots: Dot[], edge: Dot[], width: number, height: number, compact
 }
 
 const cloudRef: Partial<Record<Axis, { label: string; score: number }>> = {
-  soloTps: { label: "Claude Haiku 5.5 (Cloud · 91.5%*)", score: 91.48 },
-  c4AggTps: { label: "Claude Haiku 5.5 (Cloud · 91.5%*)", score: 91.48 },
-  tpsPerWatt: { label: "Claude Haiku 5.5 (Cloud · 79.2%)", score: 79.25 },
+  soloTps: { label: "Haiku 5.5 · 88.6%*", score: 88.64 },
+  c4AggTps: { label: "Haiku 5.5 · 88.6%*", score: 88.64 },
+  tpsPerWatt: { label: "Haiku 5.5 · 79.2%", score: 79.25 },
 };
+// Reserve space only for the compact Y-axis notch caption near x=0.
+const refCaption = (axis: Axis, y: number, compact: boolean): Rect | null =>
+  cloudRef[axis]
+    ? { x: 0, y: y - 10, w: (compact ? 6 : 6.4) * cloudRef[axis]!.label.length + 22, h: 20 }
+    : null;
 
 function geometry(pts: Dot[], axis: Axis, width: number) {
   const compact = width < 530;
   const ref = cloudRef[axis];
   const ys = pts.map((p) => p.y);
   if (ref) ys.push(ref.score);
-  const yMin = Math.max(0, Math.floor(Math.min(...ys) - 1.4));
-  const yMax = Math.min(100, Math.ceil(Math.max(...ys) + 1.4));
+  const rawMin = Math.max(0, Math.min(...ys) - 1.5);
+  const rawMax = Math.min(100, Math.max(...ys) + 1.5);
+  const rawSpan = Math.max(4, rawMax - rawMin);
+  const yStep = rawSpan <= 6 ? 1 : rawSpan <= 14 ? 2 : rawSpan <= 30 ? 5 : 10;
+  const yMin = Math.max(0, Math.floor(rawMin / yStep) * yStep);
+  const yMax = Math.min(100, Math.ceil(rawMax / yStep) * yStep);
   const xMax = niceCeil(Math.max(...pts.map((p) => p.x)) * 1.1);
   const sx = (x: number) => width * (lower(axis) ? 1 - x / xMax : x / xMax);
   let height = compact ? Math.max(294, pts.length * 32) : 304;
@@ -137,12 +154,16 @@ function geometry(pts: Dot[], axis: Axis, width: number) {
   const positions = () => pts.map((p) => ({ row: p.row, x: sx(p.x), y: sy(p.y) }));
   const frontierRows = frontier(pts, axis);
   const edge = () => frontierRows.map((p) => ({ row: p.row, x: sx(p.x), y: sy(p.y) }));
+  const reserved = () => {
+    const caption = ref && refCaption(axis, sy(ref.score), compact);
+    return caption ? [caption] : [];
+  };
   let dots = positions();
-  let labels = layout(dots, edge(), width, height, compact);
+  let labels = layout(dots, edge(), width, height, compact, reserved());
   while (width > 0 && labels.some((label) => !label)) {
     height += 64;
     dots = positions();
-    labels = layout(dots, edge(), width, height, compact);
+    labels = layout(dots, edge(), width, height, compact, reserved());
   }
   const mx = sx(median(pts.map((p) => p.x)));
   const my = sy(median(pts.map((p) => p.y)));
@@ -152,11 +173,8 @@ function geometry(pts: Dot[], axis: Axis, width: number) {
   const span = xMax / 10 ** Math.floor(Math.log10(xMax));
   const intervals = span < 3 ? span * 4 : span < 5 ? span * 2 : span;
   const ticks = Math.round(compact && intervals % 2 === 0 ? intervals / 2 : intervals);
-  const yStep = Math.max(1, Math.ceil((yMax - yMin) / (compact ? 5 : 7)));
-  const yTop = Math.min(100, yMax);
-  const yTicks = [yMin];
-  for (let y = yMin + yStep; y <= yTop - yStep / 2; y += yStep) yTicks.push(y);
-  yTicks.push(yTop);
+  const yTicks: number[] = [];
+  for (let y = yMin; y <= yMax; y += yStep) yTicks.push(y);
   return { dots, labels, frontierRows, height, mx, my, line, xMax, sx, sy, ticks, yTicks };
 }
 
@@ -199,15 +217,21 @@ function Diagram({ pts, selected, select, active, highlight, axis }: DiagramProp
       <svg width="100%" height={height} aria-hidden="true">
         <defs>
           <linearGradient id="targetWash" x1="0" y1="1" x2="1" y2="0">
-            <stop offset="0%" stopColor="var(--sky)" stopOpacity="0.04" />
-            <stop offset="100%" stopColor="var(--accent)" stopOpacity="0.14" />
+            <stop offset="0%" stopColor="var(--signal)" stopOpacity="0.015" />
+            <stop offset="100%" stopColor="var(--signal)" stopOpacity="0.09" />
           </linearGradient>
-          <pattern id="targetGrid" width="12" height="12" patternUnits="userSpaceOnUse">
-            <circle cx="1.5" cy="1.5" r=".9" fill="var(--accent)" opacity=".26" />
+          <pattern
+            id="targetHatch"
+            width="6"
+            height="6"
+            patternUnits="userSpaceOnUse"
+            patternTransform="rotate(45)"
+          >
+            <path d="M0 0v6" stroke="var(--signal)" strokeWidth="1" opacity=".13" />
           </pattern>
         </defs>
-        <rect x={mx} width={width - mx} height={my} fill="url(#targetWash)" rx="4" />
-        <rect x={mx} width={width - mx} height={my} fill="url(#targetGrid)" />
+        <rect x={mx} width={width - mx} height={my} fill="url(#targetWash)" />
+        <rect x={mx} width={width - mx} height={my} fill="url(#targetHatch)" />
         {yTicks.map((y) => (
           <g key={y}>
             <path d={`M0 ${sy(y)}h${width}`} stroke="var(--grid)" shapeRendering="crispEdges" />
@@ -227,30 +251,30 @@ function Diagram({ pts, selected, select, active, highlight, axis }: DiagramProp
             </g>
           );
         })}
-        <path d={`M0 ${my}h${width} M${mx} 0v${height}`} stroke="var(--muted)" strokeDasharray="4 5" />
+        <path d={`M0 ${height}h${width}M0 0v${height}`} stroke="var(--line)" shapeRendering="crispEdges" />
+        <path
+          d={`M0 ${my}h${width} M${mx} 0v${height}`}
+          stroke="var(--muted)"
+          strokeDasharray="2 4"
+          opacity=".8"
+        />
         {cloudRef[axis] && (
           <g className="cloudRef">
-            <line
-              x1={0}
-              x2={width}
-              y1={sy(cloudRef[axis]!.score)}
-              y2={sy(cloudRef[axis]!.score)}
-              stroke="#F59E0B"
-              strokeWidth="1.25"
-              strokeDasharray="5 5"
-              opacity="0.72"
+            <path
+              d={`M-5 ${sy(cloudRef[axis]!.score)}h11`}
+              stroke="var(--muted)"
+              strokeWidth="1.5"
             />
-            <text
-              x={10}
-              y={sy(cloudRef[axis]!.score) + 14}
-              fill="#FBBF24"
-              style={{ fontSize: 10.5, fontFamily: "var(--mono)" }}
-            >
+            <polygon
+              points={`0,${sy(cloudRef[axis]!.score) - 3.5} 5,${sy(cloudRef[axis]!.score)} 0,${sy(cloudRef[axis]!.score) + 3.5}`}
+              fill="var(--secondary)"
+            />
+            <text x={11} y={sy(cloudRef[axis]!.score) + 3.5} className="refCaption">
               {cloudRef[axis]!.label}
             </text>
           </g>
         )}
-        <polyline points={line} className="frontier" fill="none" strokeWidth="1.5" strokeDasharray="6 5" />
+        <polyline points={line} className="frontier" fill="none" strokeWidth="1.5" strokeLinejoin="round" />
         {dots.map(({ row, x, y }, i) => {
           const box = labels[i];
           if (!box) return null;
@@ -260,8 +284,8 @@ function Diagram({ pts, selected, select, active, highlight, axis }: DiagramProp
             (Math.hypot(endX - x, endY - y) > 18 || (endX !== x && endY !== y)) && (
               <line
                 key={row.id}
-                stroke={active === row ? "var(--text)" : "var(--secondary)"}
-                opacity=".7"
+                stroke={active === row ? "var(--text)" : "var(--muted)"}
+                opacity=".8"
                 x1={x}
                 y1={y}
                 x2={endX}
@@ -271,7 +295,14 @@ function Diagram({ pts, selected, select, active, highlight, axis }: DiagramProp
           );
         })}
       </svg>
-      <span className="corner slow">{efficiency ? "Less efficient" : "High quality · Slower"}</span>
+      <span
+        className="corner slow"
+        style={
+          cloudRef[axis] && sy(cloudRef[axis]!.score) < 34
+            ? { top: sy(cloudRef[axis]!.score) + 26 }
+            : undefined
+        }
+      >{efficiency ? "Less efficient" : "High quality · Slower"}</span>
       <span className="corner target">
         <Icon name="target" size={14} />
         Target zone
@@ -329,7 +360,11 @@ export function ParetoChart(props: ChartProps) {
   return (
     <article className="panel pareto">
       <div className="chartHead">
-        <h2>Quality × {axis === "tpsPerWatt" ? "Efficiency" : "Speed"}</h2>
+        <div className="title">
+          <span className="eyebrow">Fig. 1 · Quadrant</span>
+          <h2>Quality × {axis === "tpsPerWatt" ? "Efficiency" : "Speed"}</h2>
+        </div>
+        <div className="legends">
         <span
           className="legend"
           title="No other conforming engine improves one metric without sacrificing the other"
@@ -337,14 +372,7 @@ export function ParetoChart(props: ChartProps) {
           Pareto frontier
         </span>
         <span className="legend medians">Medians</span>
-        {cloudRef[axis] && (
-          <span
-            className="legend cloudLegend"
-            title="Closed cloud API anchor measured on 4 text suites (HE+ 96.7%, RULER 100%, Math/GPQA 90.0%, Everyday 79.2%)"
-          >
-            Haiku 5.5 ref
-          </span>
-        )}
+        </div>
         <div className="modes" role="group" aria-label="Quadrant presets">
           {(Object.keys(presets) as Axis[]).map((k) => (
             <button

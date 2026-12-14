@@ -189,7 +189,7 @@ export function ReceiptDrawer({ row, close }: { row: ReceiptRow; close: () => vo
   return (
     <Modal drawer title="Benchmark receipt" close={close}>
       <div className="certHead">
-        <EngineLogo row={row} size={24} />
+        <EngineLogo row={row} size={40} />
         <div>
           <small>PROTOCOL {row.protocolVersion}</small>
           <h3>{row.engine}</h3>

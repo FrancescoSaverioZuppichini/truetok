@@ -69,7 +69,8 @@ export function loadReceipts(): ReceiptRow[] {
     const t1 = (tracks.track1_solo ?? {}) as Record<string, unknown>;
     const t2 = (tracks.track2_longctx ?? {}) as Record<string, unknown>;
 
-    const suitePcts = [ag, he, bf, ru, re, ev]
+    // Average the 5 discriminating quality suites (RULER 128K serves as KV integrity + prefill/TTFT gate)
+    const suitePcts = [ag, he, bf, re, ev]
       .filter((s) => s.status === "completed" && num(s.pass_pct) !== null)
       .map((s) => num(s.pass_pct) as number);
     const qualityPct =
