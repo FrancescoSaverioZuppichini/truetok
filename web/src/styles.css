@@ -721,6 +721,59 @@ a.field:hover b span {
   font-size: 10.5px;
   letter-spacing: 0.02em;
 }
+.plot > svg text.bf16Caption {
+  fill: #b4a7e6;
+  font-weight: 600;
+}
+.app.light .plot > svg text.bf16Caption {
+  fill: #5b489d;
+}
+.tierField {
+  gap: 5px;
+}
+.tierSwitch {
+  display: inline-grid;
+  grid-auto-flow: column;
+  gap: 2px;
+  padding: 2px;
+  border-radius: 7px;
+  background: var(--sunken);
+  border: 1px solid var(--border);
+}
+.tierSwitch button {
+  padding: 4px 10px;
+  border-radius: 5px;
+  font: 500 11.5px var(--mono);
+  color: var(--secondary);
+  white-space: nowrap;
+  transition: background 120ms ease, color 120ms ease;
+}
+.tierSwitch button:hover {
+  color: var(--text);
+}
+.tierSwitch button[aria-pressed="true"] {
+  background: var(--raised);
+  color: var(--text);
+  box-shadow: inset 0 1px 0 var(--hi), 0 1px 2px rgba(0, 0, 0, 0.25);
+}
+.bf16Row {
+  cursor: pointer !important;
+  opacity: 0.88;
+}
+.bf16Row:hover {
+  opacity: 1;
+}
+.bf16Tag {
+  color: #b4a7e6;
+  border-color: rgba(180, 167, 230, 0.35);
+}
+.app.light .bf16Tag {
+  color: #5b489d;
+  border-color: rgba(91, 72, 157, 0.32);
+}
+.bf16Val {
+  color: var(--text);
+}
 .frontier {
   stroke: var(--signal);
   opacity: 0.9;

@@ -16,6 +16,8 @@ export interface ReceiptRow {
   quant: string;
   kvDtype: string;
   profile: string;
+  tier: "core" | "full";
+  isRef: boolean;
   protocolVersion: string;
   timestampUtc: string;
   conforming: boolean;
@@ -36,6 +38,10 @@ export interface ReceiptRow {
   soloTps: number | null;
   coldPrefillTps: number | null;
   warmTtftMs: number | null;
+  cacheSpeedupX: number | null;
+  coldTtft128kMs: number | null;
+  warmTtft128kMs: number | null;
+  cacheContextK: number | null;
   c1AggTps: number | null;
   c4AggTps: number | null;
   c8AggTps: number | null;

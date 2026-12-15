@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import type { ReceiptRow } from "../types";
 import { fmt, formatMetric, metric } from "../metrics";
 import { original, validDigest, verify } from "../proof";
-import { Command, Copy, Icon, Modal, siteUrl, xIntentUrl } from "./UI";
+import { Command, Copy, Icon, Modal, repo, siteUrl, xIntentUrl } from "./UI";
 import { EngineLogo } from "./Engines";
 import { suites } from "./Methodology";
 
@@ -13,6 +13,9 @@ function badgeClass(badge: string) {
 }
 
 function Badges({ row, showStatus = false }: { row: ReceiptRow; showStatus?: boolean }) {
+  const hasCache = row.cacheSpeedupX !== null && row.cacheSpeedupX >= 2.5;
+  const hasBatch = row.c4ScalingX !== null && row.c4ScalingX >= 1.2;
+  const has128k = row.rulerPct === 100;
   return (
     <div className="badges">
       {(showStatus || !row.conforming || !row.badges.length) && (
@@ -20,6 +23,26 @@ function Badges({ row, showStatus = false }: { row: ReceiptRow; showStatus?: boo
           {row.conforming ? "Conforming" : "Nonconforming"}
         </span>
       )}
+      {row.cacheSpeedupX !== null && (
+        <span
+          className={hasCache ? "good" : "warn"}
+          title={
+            row.coldTtft128kMs && row.warmTtft128kMs
+              ? `${row.cacheContextK ?? 128}K cold ${formatMetric("warmTtftMs", row.coldTtft128kMs)} → warm ${formatMetric("warmTtftMs", row.warmTtft128kMs)}`
+              : undefined
+          }
+        >
+          {hasCache
+            ? `Prefix Cache · ${formatMetric("cacheSpeedupX", row.cacheSpeedupX)}`
+            : `No ${row.cacheContextK ?? 128}K Cache (${row.cacheSpeedupX.toFixed(1)}×)`}
+        </span>
+      )}
+      {has128k && <span className="good">128K KV · 100%</span>}
+      {hasBatch && (
+        <span className="good">C=4 Batch · {formatMetric("c4ScalingX", row.c4ScalingX)}</span>
+      )}
+      {row.emptyAnswerCount === 0 && <span className="good">0 Truncations</span>}
+      {row.emptyAnswerCount > 0 && <span className="warn">{row.emptyAnswerCount} Empty Answers</span>}
       {row.badges.map((b) => (
         <span key={b} className={badgeClass(b)}>
           {b}
@@ -145,9 +168,14 @@ function Details({ row }: { row: ReceiptRow }) {
     ["GPQA Diamond", percent(row.gpqaPct)],
     ["Median seconds per fix", fmt(row.agenticWallS)],
   ];
+  const cacheSummary =
+    row.cacheSpeedupX !== null && row.coldTtft128kMs !== null && row.warmTtft128kMs !== null
+      ? `${formatMetric("cacheSpeedupX", row.cacheSpeedupX)} (${formatMetric("warmTtftMs", row.coldTtft128kMs)} → ${formatMetric("warmTtftMs", row.warmTtft128kMs)})`
+      : null;
   const serving = [
     ["Solo · tok/s", formatMetric("soloTps", row.soloTps)],
-    ["Warm TTFT", formatMetric("warmTtftMs", row.warmTtftMs)],
+    ["Cache TTFT (32K/128K)", formatMetric("warmTtftMs", row.warmTtftMs)],
+    [`${row.cacheContextK ?? 128}K Prefix Cache`, cacheSummary],
     ["Cold prefill · tok/s", formatMetric("coldPrefillTps", row.coldPrefillTps)],
     ["C=1 · tok/s", formatMetric("soloTps", row.c1AggTps)],
     ["C=4 · tok/s", formatMetric("c4AggTps", row.c4AggTps)],
@@ -200,7 +228,25 @@ function Details({ row }: { row: ReceiptRow }) {
           {warning}
         </p>
       ))}
-      <h3>Launch command</h3>
+      <div className="subhead">
+        <h3>Launch command</h3>
+        <a
+          className="btn"
+          href={
+            repo +
+            "/issues/new?" +
+            new URLSearchParams({
+              title: `Config suggestion: ${row.engine} (${row.gpu.replace(/^NVIDIA (GeForce )?/, "")})`,
+              labels: "kernel-submission",
+              body: `### Engine\n${row.engine} (${row.engineVersion})\n\n### Current launch command\n\`${row.launchCmd}\`\n\n### Suggested faster / higher-quality command\n`,
+            }).toString()
+          }
+          target="_blank"
+          rel="noreferrer"
+        >
+          Suggest faster flags <Icon name="external" size={14} />
+        </a>
+      </div>
       {row.launchCmd ? <Command value={row.launchCmd} /> : <p>Not recorded in this receipt.</p>}
       <h3>Dataset SHA-256</h3>
       <code>{row.datasetSha256 || "Not recorded"}</code>

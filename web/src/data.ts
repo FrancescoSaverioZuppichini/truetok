@@ -89,10 +89,34 @@ export function loadReceipts(): ReceiptRow[] {
 
     const tiers = Array.isArray(t2.tiers) ? (t2.tiers as Record<string, unknown>[]) : [];
     const deepest = tiers.length > 0 ? tiers[tiers.length - 1] : {};
+    // Prefer 32K/128K RULER warm next-turn TTFT so non-caching engines aren't masked by short 2K turns
     const warmTtftMs =
-      num(ag.median_next_turn_ttft_ms) ??
       num(ru.median_warm_next_turn_ttft_ms) ??
+      num(ag.median_next_turn_ttft_ms) ??
       num(g(deepest, "warm_next_turn", "ttft_ms"));
+
+    const rulerTasks = Array.isArray(ru.tasks) ? (ru.tasks as Record<string, unknown>[]) : [];
+    const cachedTasks = rulerTasks.filter(
+      (t) =>
+        num(t.cold_ttft_ms) !== null &&
+        (num(t.cold_ttft_ms) as number) > 0 &&
+        num(t.warm_next_turn_ttft_ms) !== null &&
+        (num(t.warm_next_turn_ttft_ms) as number) > 0,
+    );
+    const deepestCacheTask =
+      cachedTasks.length > 0
+        ? cachedTasks.reduce((best, cur) => ((num(cur.context) ?? 0) >= (num(best.context) ?? 0) ? cur : best))
+        : null;
+    const coldTtft128kMs = deepestCacheTask ? num(deepestCacheTask.cold_ttft_ms) : null;
+    const warmTtft128kMs = deepestCacheTask ? num(deepestCacheTask.warm_next_turn_ttft_ms) : null;
+    const cacheContextK =
+      deepestCacheTask && num(deepestCacheTask.context)
+        ? Math.round((num(deepestCacheTask.context) as number) / 1024)
+        : null;
+    const cacheSpeedupX =
+      coldTtft128kMs !== null && warmTtft128kMs !== null && warmTtft128kMs > 0
+        ? Math.round((coldTtft128kMs / warmTtft128kMs) * 10) / 10
+        : null;
 
     const coldPrefillTps =
       num(ru.median_cold_prefill_tps) ?? num(g(deepest, "cold", "prefill_tps"));
@@ -152,6 +176,11 @@ export function loadReceipts(): ReceiptRow[] {
     const deployCmd = String(g(rec, "engine", "deploy_cmd") ?? "").trim();
     const engineRepo = String(g(rec, "engine", "repo") ?? "").trim() || defaults?.repo || "";
     const explicitLogo = String(g(rec, "engine", "logo_url") ?? "").trim();
+    const rawTier = String(he.tier ?? re.tier ?? ev.tier ?? ag.tier ?? "").toLowerCase();
+    const tier: "core" | "full" =
+      rawTier === "full" || (num(he.total) ?? 0) >= 100 || /_2m\.json$/i.test(path) ? "full" : "core";
+    const isRef =
+      /\/ref\//i.test(path) || /\bbf16\b/i.test(rawQuant) || /\bbf16\b/i.test(engine);
     rows.push({
       id: sha.slice(0, 12) || path,
       sourceFile: path.replace(/^\.\//, ""),
@@ -170,6 +199,8 @@ export function loadReceipts(): ReceiptRow[] {
       quant,
       kvDtype: String(g(rec, "model", "kv_dtype") ?? "unknown"),
       profile: String(rec.profile ?? "default"),
+      tier,
+      isRef,
       protocolVersion: String(rec.protocol_version ?? "2.0.0"),
       timestampUtc: String(rec.timestamp_utc ?? ""),
       conforming: Boolean(g(rec, "conformance", "conforming")),
@@ -194,6 +225,10 @@ export function loadReceipts(): ReceiptRow[] {
       soloTps,
       coldPrefillTps,
       warmTtftMs,
+      cacheSpeedupX,
+      coldTtft128kMs,
+      warmTtft128kMs,
+      cacheContextK,
       c1AggTps: num(mt.c1_agg_tps),
       c4AggTps: num(mt.c4_agg_tps),
       c8AggTps: num(mt.c8_agg_tps),

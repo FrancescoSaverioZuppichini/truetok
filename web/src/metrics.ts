@@ -3,6 +3,7 @@ import type { ReceiptRow } from "./types";
 export type Axis = "soloTps" | "c4AggTps" | "warmTtftMs" | "tpsPerWatt";
 export type Metric =
   | Axis
+  | "cacheSpeedupX"
   | "c4ScalingX"
   | "coldPrefillTps"
   | "meanPowerW"
@@ -31,7 +32,9 @@ export function formatMetric(key: Metric, value: number | null) {
     case "peakVramMib":
       return value.toFixed(1) + " GB";
     case "warmTtftMs":
-      return integer.format(value) + " ms";
+      return value >= 1000 ? (value / 1000).toFixed(1) + " s" : integer.format(value) + " ms";
+    case "cacheSpeedupX":
+      return value >= 10 ? Math.round(value) + "×" : value.toFixed(1) + "×";
     case "meanPowerW":
       return integer.format(value) + " W";
     case "tpsPerWatt":

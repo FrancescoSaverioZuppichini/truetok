@@ -46,6 +46,10 @@ except ImportError:
     _np.isclose = _isclose
     _np.allclose = _allclose
     _np.array = lambda x, *a, **kw: x
+    _np.ndarray = list
+    _np.bool_ = bool
+    _np.floating = float
+    _np.integer = int
     _np.isnan = _m.isnan
     _np.isinf = _m.isinf
     _sys.modules["numpy"] = _np

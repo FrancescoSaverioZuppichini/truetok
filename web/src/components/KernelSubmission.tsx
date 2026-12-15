@@ -44,8 +44,11 @@ export function KernelSubmission({ close }: { close: () => void }) {
   const params = new URLSearchParams({ title, labels: "kernel-submission", body });
 
   return (
-    <Modal title="Submit a kernel" close={close}>
-      <p>Share a repository, branch, release or pull request for testing on reference GPUs.</p>
+    <Modal title="Submit a kernel or config" close={close}>
+      <p>
+        Share a kernel repo, branch, release, or faster launch flags for an existing engine to bench on our
+        reference GPUs.
+      </p>
       <form
         className="submission"
         onSubmit={(event) => {

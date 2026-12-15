@@ -9,8 +9,8 @@ const presets = {
   soloTps: { tab: "Overall × Solo", x: "Solo throughput (tok/s)", ...overall },
   c4AggTps: { tab: "Overall × C=4", x: "Multi-Thread C=4 throughput (tok/s)", ...overall },
   warmTtftMs: {
-    tab: "Coding × Warm TTFT",
-    x: "Warm next-turn TTFT (ms)",
+    tab: "Coding × Cache TTFT",
+    x: "32K/128K warm next-turn TTFT (prefix cache)",
     y: "Coding average",
     score: ({ agenticPct, humanevalPct, bfclPct }: ReceiptRow) =>
       agenticPct === null || humanevalPct === null || bfclPct === null
@@ -130,17 +130,48 @@ const cloudRef: Partial<Record<Axis, { label: string; score: number }>> = {
   c4AggTps: { label: "Haiku 5.5 · 88.6%*", score: 88.64 },
   tpsPerWatt: { label: "Haiku 5.5 · 79.2%", score: 79.25 },
 };
-// Reserve space only for the compact Y-axis notch caption near x=0.
-const refCaption = (axis: Axis, y: number, compact: boolean): Rect | null =>
-  cloudRef[axis]
-    ? { x: 0, y: y - 10, w: (compact ? 6 : 6.4) * cloudRef[axis]!.label.length + 22, h: 20 }
-    : null;
 
-function geometry(pts: Dot[], axis: Axis, width: number) {
+type YRefAnchor = {
+  id: string;
+  label: string;
+  score: number;
+  kind: "bf16" | "cloud";
+  row?: ReceiptRow;
+};
+
+function buildYRefs(axis: Axis, bf16Ref: ReceiptRow | null | undefined, tier: "core" | "full"): YRefAnchor[] {
+  const out: YRefAnchor[] = [];
+  if (bf16Ref) {
+    const score = presets[axis].score(bf16Ref);
+    if (score !== null && Number.isFinite(score)) {
+      out.push({
+        id: "bf16",
+        label: `Qwen4 BF16 · ${formatMetric("qualityPct", score)}`,
+        score,
+        kind: "bf16",
+        row: bf16Ref,
+      });
+    }
+  }
+  if (tier === "core" && cloudRef[axis]) {
+    out.push({
+      id: "cloud",
+      label: cloudRef[axis]!.label,
+      score: cloudRef[axis]!.score,
+      kind: "cloud",
+    });
+  }
+  return out;
+}
+
+function refCaptionRect(label: string, y: number, compact: boolean): Rect {
+  return { x: 0, y: y - 10, w: (compact ? 6 : 6.5) * label.length + 24, h: 20 };
+}
+
+function geometry(pts: Dot[], axis: Axis, width: number, yRefs: YRefAnchor[]) {
   const compact = width < 530;
-  const ref = cloudRef[axis];
   const ys = pts.map((p) => p.y);
-  if (ref) ys.push(ref.score);
+  for (const r of yRefs) ys.push(r.score);
   const rawMin = Math.max(0, Math.min(...ys) - 1.5);
   const rawMax = Math.min(100, Math.max(...ys) + 1.0);
   const rawSpan = Math.max(4, rawMax - rawMin);
@@ -152,17 +183,34 @@ function geometry(pts: Dot[], axis: Axis, width: number) {
     if (yMin - yStep >= 0) yMin -= yStep;
     else if (yMax + yStep <= 100) yMax += yStep;
   }
-  const xMax = niceCeil(Math.max(...pts.map((p) => p.x)) * 1.12);
-  const sx = (x: number) => width * (lower(axis) ? 1 - x / xMax : x / xMax);
+  const xs = pts.map((p) => p.x);
+  const minX = Math.min(...xs);
+  const maxX = Math.max(...xs);
+  const useLogX = axis === "warmTtftMs" && minX > 0 && maxX / minX > 8;
+  const xMax = niceCeil(maxX * 1.12);
+  const logMin = useLogX ? Math.log10(Math.max(10, minX * 0.7)) : 0;
+  const logMax = useLogX ? Math.log10(maxX * 1.45) : 1;
+  const sx = (x: number) =>
+    useLogX
+      ? width * (1 - (Math.log10(Math.max(1, x)) - logMin) / (logMax - logMin))
+      : width * (lower(axis) ? 1 - x / xMax : x / xMax);
   let height = compact ? Math.max(300, pts.length * 32) : 340;
   const sy = (y: number) => (height * (yMax - y)) / (yMax - yMin);
   const positions = () => pts.map((p) => ({ row: p.row, x: sx(p.x), y: sy(p.y) }));
   const frontierRows = frontier(pts, axis);
   const edge = () => frontierRows.map((p) => ({ row: p.row, x: sx(p.x), y: sy(p.y) }));
-  const reserved = () => {
-    const caption = ref && refCaption(axis, sy(ref.score), compact);
-    return caption ? [caption] : [];
+  const placedRefs = () => {
+    const sorted = [...yRefs]
+      .map((r) => ({ ...r, dotY: sy(r.score), textY: sy(r.score) }))
+      .sort((a, b) => a.dotY - b.dotY);
+    for (let i = 1; i < sorted.length; i++) {
+      if (sorted[i].textY - sorted[i - 1].textY < 18) {
+        sorted[i].textY = sorted[i - 1].textY + 18;
+      }
+    }
+    return sorted;
   };
+  const reserved = () => placedRefs().map((r) => refCaptionRect(r.label, r.textY, compact));
   let dots = positions();
   let labels = layout(dots, edge(), width, height, compact, reserved());
   while (width > 0 && labels.some((label) => !label)) {
@@ -170,6 +218,7 @@ function geometry(pts: Dot[], axis: Axis, width: number) {
     dots = positions();
     labels = layout(dots, edge(), width, height, compact, reserved());
   }
+  const refs = placedRefs();
   // Exact 50% / 50% centered crosshairs -> 4 perfectly even quadrants (never skewed!).
   const mx = width / 2;
   const my = height / 2;
@@ -177,17 +226,26 @@ function geometry(pts: Dot[], axis: Axis, width: number) {
     .map((p) => [p.x, p.y].join(","))
     .join(" ");
   const ticks = compact ? 4 : 6;
+  const xTicks: { value: number; label: string }[] = useLogX
+    ? [25, 50, 100, 250, 500, 1000, 2500, 5000, 10000, 25000]
+        .filter((v) => Math.log10(v) >= logMin && Math.log10(v) <= logMax)
+        .map((v) => ({ value: v, label: v >= 1000 ? `${v / 1000}s` : `${v}ms` }))
+    : Array.from({ length: ticks + 1 }, (_, i) => {
+        const x = (xMax * i) / ticks;
+        return { value: x, label: String(Number(x.toFixed(2))) };
+      });
   const yTicks: number[] = [];
   for (let y = yMin; y <= yMax; y += yStep) yTicks.push(y);
-  return { dots, labels, frontierRows, height, mx, my, line, xMax, sx, sy, ticks, yTicks };
+  return { dots, labels, frontierRows, height, mx, my, line, xMax, sx, sy, xTicks, yTicks, refs, useLogX };
 }
 
 type DiagramProps = ChartProps & {
   axis: Axis;
   pts: Dot[];
+  yRefs: YRefAnchor[];
 };
 
-function Diagram({ pts, selected, select, active, highlight, axis }: DiagramProps) {
+function Diagram({ pts, selected, select, active, highlight, axis, yRefs }: DiagramProps) {
   const ref = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(980);
   useLayoutEffect(() => {
@@ -202,9 +260,9 @@ function Diagram({ pts, selected, select, active, highlight, axis }: DiagramProp
     observer.observe(el);
     return () => observer.disconnect();
   }, []);
-  const { dots, labels, frontierRows, height, mx, my, line, xMax, sx, sy, ticks, yTicks } = useMemo(
-    () => geometry(pts, axis, width),
-    [pts, axis, width],
+  const { dots, labels, frontierRows, height, mx, my, line, sx, sy, xTicks, yTicks, refs, useLogX } = useMemo(
+    () => geometry(pts, axis, width, yRefs),
+    [pts, axis, width, yRefs],
   );
   const preset = presets[axis];
   const efficiency = axis === "tpsPerWatt";
@@ -249,17 +307,14 @@ function Diagram({ pts, selected, select, active, highlight, axis }: DiagramProp
             </text>
           </g>
         ))}
-        {Array.from({ length: ticks + 1 }, (_, i) => {
-          const x = (xMax * i) / ticks;
-          return (
-            <g key={i}>
-              <path d={`M${sx(x)} 0v${height}`} stroke="var(--grid)" shapeRendering="crispEdges" />
-              <text x={sx(x)} y={height + 19} textAnchor="middle">
-                {Number(x.toFixed(2))}
-              </text>
-            </g>
-          );
-        })}
+        {xTicks.map(({ value, label }) => (
+          <g key={value}>
+            <path d={`M${sx(value)} 0v${height}`} stroke="var(--grid)" shapeRendering="crispEdges" />
+            <text x={sx(value)} y={height + 19} textAnchor="middle">
+              {label}
+            </text>
+          </g>
+        ))}
         <path d={`M0 ${height}h${width}M0 0v${height}`} stroke="var(--line)" shapeRendering="crispEdges" />
         <path
           d={`M0 ${my}h${width} M${mx} 0v${height}`}
@@ -267,21 +322,39 @@ function Diagram({ pts, selected, select, active, highlight, axis }: DiagramProp
           strokeDasharray="2 4"
           opacity=".8"
         />
-        {cloudRef[axis] && (
-          <g className="cloudRef">
+        {refs.map((r) => (
+          <g
+            key={r.id}
+            className={r.kind === "bf16" ? "bf16Ref" : "cloudRef"}
+            style={r.row ? { cursor: "pointer" } : undefined}
+            onClick={r.row ? () => select(r.row!) : undefined}
+          >
+            {r.kind === "bf16" && (
+              <path
+                d={`M0 ${r.dotY}h${width}`}
+                stroke="var(--bf16, #A99CDB)"
+                strokeDasharray="3 5"
+                strokeWidth="1"
+                opacity="0.32"
+              />
+            )}
             <circle
               cx={0}
-              cy={sy(cloudRef[axis]!.score)}
-              r={4.5}
-              fill="var(--secondary)"
+              cy={r.dotY}
+              r={r.kind === "bf16" ? 5 : 4.5}
+              fill={r.kind === "bf16" ? "var(--bf16, #A99CDB)" : "var(--secondary)"}
               stroke="var(--paper)"
               strokeWidth="2"
             />
-            <text x={11} y={sy(cloudRef[axis]!.score) + 3.5} className="refCaption">
-              {cloudRef[axis]!.label}
+            <text
+              x={11}
+              y={r.textY + 3.5}
+              className={r.kind === "bf16" ? "refCaption bf16Caption" : "refCaption"}
+            >
+              {r.label}
             </text>
           </g>
-        )}
+        ))}
         <polyline points={line} className="frontier" fill="none" strokeWidth="1.5" strokeLinejoin="round" />
         {dots.map(({ row, x, y }, i) => {
           const box = labels[i];
@@ -306,8 +379,8 @@ function Diagram({ pts, selected, select, active, highlight, axis }: DiagramProp
       <span
         className="corner slow"
         style={
-          cloudRef[axis] && sy(cloudRef[axis]!.score) < 34
-            ? { top: sy(cloudRef[axis]!.score) + 26 }
+          refs.some((r) => r.textY < 34)
+            ? { top: Math.max(...refs.filter((r) => r.textY < 34).map((r) => r.textY)) + 24 }
             : undefined
         }
       >{efficiency ? "Less efficient" : "High quality · Slower"}</span>
@@ -354,19 +427,27 @@ function Diagram({ pts, selected, select, active, highlight, axis }: DiagramProp
       })}
       <div className="axisX">
         {preset.x}
-        {lower(axis) ? " · faster →" : " →"}
+        {useLogX ? " · log scale, faster →" : lower(axis) ? " · faster →" : " →"}
       </div>
       {current && <output className="reading">{detail(current)}</output>}
     </div>
   );
 }
 
-export function ParetoChart(props: ChartProps & { gpu?: string; cardMode?: boolean }) {
+export function ParetoChart(
+  props: ChartProps & { gpu?: string; cardMode?: boolean; bf16Ref?: ReceiptRow | null; tier?: "core" | "full" },
+) {
   const [axis, setAxis] = useState<Axis>("soloTps");
   const preset = presets[axis];
+  const tier = props.tier ?? "core";
   const pts = useMemo(() => points(props.rows, axis, preset.score), [props.rows, axis, preset]);
+  const yRefs = useMemo(() => buildYRefs(axis, props.bf16Ref, tier), [axis, props.bf16Ref, tier]);
   const shortGpu = (props.gpu ?? "").replace(/^NVIDIA (GeForce )?/, "");
   const vramGb = props.rows[0]?.vramTotalMib ? Math.round(props.rows[0].vramTotalMib / 1024) : null;
+  const tierBadge =
+    tier === "full"
+      ? "2M-token Deep · 128K context · Prefix cache · C=4 batch"
+      : "7 suites · 128K context · Prefix cache · C=4 batch";
   return (
     <article className="panel pareto">
       <div className="chartHead">
@@ -374,7 +455,7 @@ export function ParetoChart(props: ChartProps & { gpu?: string; cardMode?: boole
           {props.cardMode ? (
             <>
               <span className="eyebrow">
-                Qwen4-35B-A3B · {props.rows.length} engines · 7 deterministic suites
+                Qwen4-35B-A3B · {props.rows.length} engines · {tierBadge}
               </span>
               <h2>
                 {shortGpu}
@@ -424,7 +505,7 @@ export function ParetoChart(props: ChartProps & { gpu?: string; cardMode?: boole
         )}
       </div>
       {pts.length ? (
-        <Diagram {...props} pts={pts} axis={axis} />
+        <Diagram {...props} pts={pts} axis={axis} yRefs={yRefs} />
       ) : (
         <p className="noResults">
           No runs report both {preset.y} and {preset.x}.

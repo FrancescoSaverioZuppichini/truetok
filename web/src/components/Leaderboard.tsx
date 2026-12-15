@@ -10,7 +10,7 @@ const overview: Column[] = [
   { key: "qualityPct", name: "Quality %" },
   { key: "soloTps", name: "Solo tok/s" },
   { key: "c4AggTps", name: "C=4 tok/s" },
-  { key: "warmTtftMs", name: "Warm TTFT" },
+  { key: "warmTtftMs", name: "Cache TTFT" },
   { key: "totalTokens", name: "Tokens" },
   { key: "runTimeSec", name: "Run time" },
   { key: "peakVramMib", name: "VRAM" },
@@ -21,6 +21,7 @@ const breakdown: Column[] = suites
   .map(({ key, label }) => ({ key, name: label }));
 const hardware: Column[] = [
   { key: "rulerPct", name: "128K RULER" },
+  { key: "cacheSpeedupX", name: "128K Cache" },
   { key: "coldPrefillTps", name: "128K Prefill" },
   { key: "c4ScalingX", name: "C=4 Scale" },
   { key: "meanPowerW", name: "Power" },
@@ -168,9 +169,22 @@ interface Props extends ChartProps {
   setPins: (pins: ReceiptRow[]) => void;
   filters: ReactNode;
   reset: () => void;
+  bf16Ref?: ReceiptRow | null;
+  tier?: "core" | "full";
 }
 
-export function Leaderboard({ rows, active, highlight, inspect, pins, setPins, filters, reset }: Props) {
+export function Leaderboard({
+  rows,
+  active,
+  highlight,
+  inspect,
+  pins,
+  setPins,
+  filters,
+  reset,
+  bf16Ref,
+  tier = "core",
+}: Props) {
   const [view, setView] = useState<View>("Overview");
   const [sort, setSort] = useState<Metric>("qualityPct");
   const [asc, setAsc] = useState(false);
@@ -349,30 +363,70 @@ export function Leaderboard({ rows, active, highlight, inspect, pins, setPins, f
                   </tr>
                 );
               })}
-              <tr
-                className="cloudRow"
-                title="Cloud API reference measured via claude -p on 3 non-RULER text suites (HE+ 96.7%, MATH/GPQA 90.0%, Everyday 79.2%; RULER 100%). Agentic & BFCL omitted (no native OpenAI tool schema)."
-              >
-                <td>
-                  <div className="rank">
-                    <span className="cloudTag">REF</span>
-                  </div>
-                </td>
-                <td>
-                  <div className="engine">
-                    <EngineLogo row={{ engine: "Claude Haiku 5.5", logoUrl: "" } as ReceiptRow} size={24} />
-                    <span>
-                      <strong>Claude Haiku 5.5</strong>
-                      <small>Cloud API reference · 3-suite text avg*</small>
-                    </span>
-                  </div>
-                </td>
-                {columns.map(({ key, name }) => (
-                  <td key={key} data-label={name} className={key === "proof" ? "proofCell" : undefined}>
-                    <span className={haikuRef[key] ? "cloudVal" : "missing"}>{haikuRef[key] ?? "—"}</span>
+              {bf16Ref && (
+                <tr
+                  className="cloudRow bf16Row"
+                  title="Official unquantized BF16 Qwen/Qwen4-35B-A3B reference measured on RTX PRO 6000 (96 GB) via official vLLM recipe. Click to inspect its SHA-256 receipt."
+                  onClick={() => inspect(bf16Ref)}
+                >
+                  <td>
+                    <div className="rank">
+                      <span className="cloudTag bf16Tag">BF16</span>
+                    </div>
                   </td>
-                ))}
-              </tr>
+                  <td>
+                    <button className="engine" aria-label="View receipt for Official Qwen4 BF16">
+                      <EngineLogo row={bf16Ref} size={24} />
+                      <span>
+                        <strong>Qwen4 BF16</strong>
+                        <small>Unquantized reference · {bf16Ref.gpu.replace(/^NVIDIA /, "")} · {bf16Ref.engineVersion}</small>
+                      </span>
+                    </button>
+                  </td>
+                  {columns.map(({ key, name }) => {
+                    const val = isMetric(key) ? metric(bf16Ref, key) : null;
+                    const text =
+                      key === "proof"
+                        ? bf16Ref.receiptSha256.slice(0, 8)
+                        : isMetric(key)
+                          ? val !== null
+                            ? formatMetric(key, val)
+                            : null
+                          : bf16Ref[key];
+                    return (
+                      <td key={key} data-label={name} className={key === "proof" ? "proofCell" : undefined}>
+                        <span className={text ? "cloudVal bf16Val" : "missing"}>{text ?? "—"}</span>
+                      </td>
+                    );
+                  })}
+                </tr>
+              )}
+              {tier === "core" && (
+                <tr
+                  className="cloudRow"
+                  title="Cloud API reference measured via claude -p on 3 non-RULER text suites (HE+ 96.7%, MATH/GPQA 90.0%, Everyday 79.2%; RULER 100%). Agentic & BFCL omitted (no native OpenAI tool schema)."
+                >
+                  <td>
+                    <div className="rank">
+                      <span className="cloudTag">REF</span>
+                    </div>
+                  </td>
+                  <td>
+                    <div className="engine">
+                      <EngineLogo row={{ engine: "Claude Haiku 5.5", logoUrl: "" } as ReceiptRow} size={24} />
+                      <span>
+                        <strong>Claude Haiku 5.5</strong>
+                        <small>Cloud API reference · 3-suite text avg*</small>
+                      </span>
+                    </div>
+                  </td>
+                  {columns.map(({ key, name }) => (
+                    <td key={key} data-label={name} className={key === "proof" ? "proofCell" : undefined}>
+                      <span className={haikuRef[key] ? "cloudVal" : "missing"}>{haikuRef[key] ?? "—"}</span>
+                    </td>
+                  ))}
+                </tr>
+              )}
             </tbody>
             </table>
           </div>

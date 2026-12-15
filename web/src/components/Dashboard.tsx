@@ -20,7 +20,12 @@ function gpuSlug(name: string) {
   return name.toLowerCase().replace(/[^a-z0-9]+/g, "-");
 }
 
-function buildBoardTweet(gpuName: string, rows: ReceiptRow[]) {
+function buildBoardTweet(
+  gpuName: string,
+  rows: ReceiptRow[],
+  tier: "core" | "full",
+  bf16Ref: ReceiptRow | null,
+) {
   const shortGpu = gpuName.replace(/^NVIDIA (GeForce )?/, "");
   const top = rows.slice(0, 3);
   const fastest = [...rows].sort((a, b) => (b.soloTps ?? 0) - (a.soloTps ?? 0))[0];
@@ -33,8 +38,13 @@ function buildBoardTweet(gpuName: string, rows: ReceiptRow[]) {
       `Fastest: ${fastest.engine} — ${Math.round(fastest.soloTps ?? 0)} tok/s (${(fastest.qualityPct ?? 0).toFixed(1)}% Q)`,
     );
   }
-  const text = `${shortGpu} local LLM kernel benchmarks (Qwen4-35B-A3B · ${rows.length} engines · 7 deterministic suites):\n\n${lines.join("\n")}\n\nFull board & SHA-256 receipts:`;
-  return xIntentUrl(text, `${siteUrl}/?gpu=${gpuSlug(gpuName)}`);
+  if (bf16Ref?.qualityPct != null) {
+    lines.push(`Official BF16 anchor: ${bf16Ref.qualityPct.toFixed(1)}% Q`);
+  }
+  const tierLabel = tier === "full" ? "2M-token Deep" : "385K Standard";
+  const text = `${shortGpu} local LLM kernel benchmarks (Qwen4-35B-A3B · ${rows.length} engines · ${tierLabel}):\n\n${lines.join("\n")}\n\nFull board & SHA-256 receipts:`;
+  const url = `${siteUrl}/?gpu=${gpuSlug(gpuName)}${tier === "full" ? "&tier=2m" : ""}`;
+  return xIntentUrl(text, url);
 }
 
 function Header({
@@ -46,18 +56,28 @@ function Header({
   gpus,
   gpu,
   chooseGpu,
+  tier,
+  setTier,
+  hasFull,
+  hasCore,
+  bf16Ref,
 }: Props & {
   allRows: ReceiptRow[];
   gpus: string[];
   gpu: string;
   chooseGpu: (gpu: string) => void;
+  tier: "core" | "full";
+  setTier: (t: "core" | "full") => void;
+  hasFull: boolean;
+  hasCore: boolean;
+  bf16Ref: ReceiptRow | null;
 }) {
   const scopeSource = rows.length ? rows : allRows;
   const uniqueModels = [...new Set(scopeSource.map((r) => r.model))];
   const uniqueQuants = [...new Set(scopeSource.map((r) => r.quant))];
   const quantLabel =
     uniqueQuants.length > 3 ? `4-bit native (${uniqueQuants.length} formats)` : uniqueQuants.join(" / ");
-  const shareUrl = buildBoardTweet(gpu, scopeSource);
+  const shareUrl = buildBoardTweet(gpu, scopeSource, tier, bf16Ref);
   return (
     <header>
       <div className="topbar">
@@ -149,12 +169,36 @@ function Header({
               </span>
             </>
           )}
-          <a className="field methodLink" href="#methodology">
-            <small>Protocol</small>
-            <b>
-              {suites.length} suites <span aria-hidden="true">↓</span>
-            </b>
-          </a>
+          {hasFull && hasCore ? (
+            <div className="field tierField" role="group" aria-label="Benchmark tier">
+              <small>Suite depth</small>
+              <div className="tierSwitch">
+                <button
+                  type="button"
+                  aria-pressed={tier === "full"}
+                  onClick={() => setTier("full")}
+                  title="Full 7-suite Deep pass (~2M tokens)"
+                >
+                  Deep · 2M
+                </button>
+                <button
+                  type="button"
+                  aria-pressed={tier === "core"}
+                  onClick={() => setTier("core")}
+                  title="Standard 7-suite pass (~385K tokens)"
+                >
+                  Std · 385K
+                </button>
+              </div>
+            </div>
+          ) : (
+            <a className="field methodLink" href="#methodology">
+              <small>Protocol</small>
+              <b>
+                {suites.length} suites <span aria-hidden="true">↓</span>
+              </b>
+            </a>
+          )}
         </div>
       </section>
     </header>
@@ -163,14 +207,40 @@ function Header({
 
 export function Dashboard(props: Props) {
   const { rows, inspect } = props;
-  const datasets = [...new Set(rows.map((r) => r.datasetSha256))];
-  const [dataset, setDataset] = useState(datasets[0]);
+  const engineAll = useMemo(() => rows.filter((r) => !r.isRef), [rows]);
+  const refAll = useMemo(() => rows.filter((r) => r.isRef), [rows]);
+  const hasFull = useMemo(() => engineAll.some((r) => r.tier === "full"), [engineAll]);
+  const hasCore = useMemo(() => engineAll.some((r) => r.tier === "core"), [engineAll]);
+  const fullReadyDefault = useMemo(() => {
+    const f5090 = engineAll.filter((r) => r.tier === "full" && /5090/i.test(r.gpu)).length;
+    const f3090 = engineAll.filter((r) => r.tier === "full" && /3090/i.test(r.gpu)).length;
+    return f5090 >= 6 && f3090 >= 4;
+  }, [engineAll]);
+  const [tier, setTier] = useState<"core" | "full">(() => {
+    if (typeof window !== "undefined") {
+      const param = (new URLSearchParams(window.location.search).get("tier") ?? "").toLowerCase();
+      if (param === "2m" || param === "full") return hasFull ? "full" : "core";
+      if (param === "385k" || param === "core") return hasCore ? "core" : "full";
+    }
+    return fullReadyDefault ? "full" : "core";
+  });
+  const tierEngineRows = useMemo(() => engineAll.filter((r) => r.tier === tier), [engineAll, tier]);
+  const bf16Ref = useMemo(
+    () => refAll.find((r) => r.tier === tier) ?? null,
+    [refAll, tier],
+  );
+  const datasets = [...new Set(tierEngineRows.map((r) => r.datasetSha256))];
+  const [dataset, setDataset] = useState(datasets[0] ?? "");
+  const activeDataset = datasets.includes(dataset) ? dataset : (datasets[0] ?? "");
   const [query, setQuery] = useState("");
   const [only, setOnly] = useState(false);
   const [hover, highlight] = useState<ReceiptRow | null>(null);
   const [selection, setSelection] = useState<ReceiptRow | null>(null);
   const [pins, setPins] = useState<ReceiptRow[]>([]);
-  const runs = useMemo(() => rows.filter((r) => r.datasetSha256 === dataset), [rows, dataset]);
+  const runs = useMemo(
+    () => tierEngineRows.filter((r) => !activeDataset || r.datasetSha256 === activeDataset),
+    [tierEngineRows, activeDataset],
+  );
   const gpus = useMemo(() => {
     const raw = [...new Set(["NVIDIA GeForce RTX 5090", ...runs.map((r) => r.gpu)])];
     return raw.filter((g) => runs.some((r) => r.gpu === g) || g.includes("5090"));
@@ -181,13 +251,18 @@ export function Dashboard(props: Props) {
     if (!param) return "";
     return gpus.find((g) => gpuSlug(g) === param.toLowerCase() || g.toLowerCase().includes(param.toLowerCase())) ?? "";
   });
-  const gpu = gpuFilter || gpus[0];
+  const gpu = gpus.includes(gpuFilter) ? gpuFilter : gpus[0];
   useEffect(() => {
     if (typeof window === "undefined" || !gpu) return;
     const url = new URL(window.location.href);
     url.searchParams.set("gpu", gpuSlug(gpu));
+    if (hasFull && hasCore) {
+      url.searchParams.set("tier", tier === "full" ? "2m" : "385k");
+    } else {
+      url.searchParams.delete("tier");
+    }
     window.history.replaceState(null, "", url.toString());
-  }, [gpu]);
+  }, [gpu, tier, hasFull, hasCore]);
   const scoped = useMemo(() => runs.filter((r) => r.gpu === gpu), [runs, gpu]);
   const filtered = useMemo(
     () =>
@@ -247,13 +322,30 @@ export function Dashboard(props: Props) {
   return (
     <>
       {!props.cardMode && (
-        <Header {...props} rows={scoped} allRows={runs} gpus={gpus} gpu={gpu} chooseGpu={chooseGpu} />
+        <Header
+          {...props}
+          rows={scoped}
+          allRows={runs}
+          gpus={gpus}
+          gpu={gpu}
+          chooseGpu={chooseGpu}
+          tier={tier}
+          setTier={(t) => {
+            setTier(t);
+            setPins([]);
+            setSelection(null);
+            highlight(null);
+          }}
+          hasFull={hasFull}
+          hasCore={hasCore}
+          bf16Ref={bf16Ref}
+        />
       )}
       {!props.cardMode && datasets.length > 1 && (
         <label className="dataset">
           Dataset SHA-256
           <select
-            value={dataset}
+            value={activeDataset}
             onChange={(e) => {
               setDataset(e.target.value);
               setPins([]);
@@ -272,7 +364,7 @@ export function Dashboard(props: Props) {
       )}
       {scoped.length ? (
         <>
-          <ParetoChart {...charts} gpu={gpu} cardMode={props.cardMode} />
+          <ParetoChart {...charts} gpu={gpu} cardMode={props.cardMode} bf16Ref={bf16Ref} tier={tier} />
           {!props.cardMode && (
             <Leaderboard
               {...charts}
@@ -281,6 +373,8 @@ export function Dashboard(props: Props) {
               setPins={setPins}
               filters={filters}
               reset={reset}
+              bf16Ref={bf16Ref}
+              tier={tier}
             />
           )}
         </>

@@ -76,6 +76,7 @@ const localLogos: Record<string, string> = {
   perence: "/assets/logos/perence.png",
   quasar: "/assets/logos/quasar.png",
   "litert-lm": "/assets/logos/litert-lm.png",
+  "qwen4 bf16": "/assets/logos/qwen4-bf16.png",
   "claude haiku 5.5": "/assets/logos/claude-haiku-5.5.png",
 };
 
