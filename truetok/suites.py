@@ -848,6 +848,7 @@ def _grade_mmlu_pro(text: str, expected_letter: str) -> bool:
 
 def _fetch_mmlu_pro_non_stem(per_cat: int) -> List[Dict[str, Any]]:
     rows: List[Dict[str, Any]] = []
+    fetch_len = min(100, max(per_cat * 3, 24))
     for cat in _MMLU_PRO_NON_STEM_CATS:
         qs = urllib.parse.urlencode({
             "dataset": "TIGER-Lab/MMLU-Pro",
@@ -855,11 +856,15 @@ def _fetch_mmlu_pro_non_stem(per_cat: int) -> List[Dict[str, Any]]:
             "split": "test",
             "where": f'"category"=\'{cat}\'',
             "offset": 0,
-            "length": min(100, max(per_cat * 3, 24)),
+            "length": fetch_len,
         })
         url = f"https://datasets-server.huggingface.co/filter?{qs}"
-        raw = _http_get_cached(f"hf_mmlu_pro_{cat}.json", url)
+        raw = _http_get_cached(f"hf_mmlu_pro_{cat}_len{fetch_len}.json", url)
         cat_rows = [r["row"] for r in json.loads(raw).get("rows", [])]
+        if len(cat_rows) < per_cat:
+            raise RuntimeError(
+                f"MMLU-Pro category '{cat}' returned only {len(cat_rows)} rows (need {per_cat}; length={fetch_len})."
+            )
         rows.extend(_stratified_sample(cat_rows, per_cat, seed=20261214))
     return rows
 

@@ -20,6 +20,36 @@ def compute_receipt_sha256(receipt: Dict[str, Any]) -> str:
     return hashlib.sha256(canonical_json(body).encode("utf-8")).hexdigest()
 
 
+def compute_eval_manifest(tracks: Dict[str, Any]) -> Dict[str, Any]:
+    """Build deterministic manifest of actual evaluated task counts & IDs per track."""
+    manifest: Dict[str, Any] = {}
+    for sk in ("agentic_swe", "humanevalplus", "bfcl_v3", "ruler", "reasoning", "everyday"):
+        st = tracks.get(sk)
+        if not isinstance(st, dict) or st.get("status") != "completed":
+            continue
+        tasks = st.get("tasks") if isinstance(st.get("tasks"), list) else []
+        task_ids = [
+            str(
+                t.get("task_id")
+                or t.get("id")
+                or (f"{t.get('context')}:{t.get('kind')}" if "context" in t and "kind" in t else idx)
+            )
+            for idx, t in enumerate(tasks)
+            if isinstance(t, dict)
+        ]
+        manifest[sk] = {
+            "tier": st.get("tier"),
+            "total": st.get("total", len(task_ids)),
+            "task_count": len(task_ids),
+            "task_ids_sha256": hashlib.sha256(canonical_json(task_ids).encode("utf-8")).hexdigest()[:16],
+        }
+    return manifest
+
+
+def compute_eval_manifest_sha256(manifest: Dict[str, Any]) -> str:
+    return hashlib.sha256(canonical_json(manifest).encode("utf-8")).hexdigest()
+
+
 def build_receipt(
     *,
     hardware: Dict[str, Any],
@@ -30,12 +60,15 @@ def build_receipt(
     telemetry: Dict[str, Any],
 ) -> Dict[str, Any]:
     conformance = evaluate_conformance(tracks, profile)
+    eval_manifest = compute_eval_manifest(tracks)
     receipt: Dict[str, Any] = {
         "schema": "truetok.receipt.v1",
         "truetok_version": __version__,
         "protocol_version": PROTOCOL_VERSION,
         "dataset_version": DATASET_VERSION,
         "dataset_sha256": dataset_sha256(),
+        "eval_manifest": eval_manifest,
+        "eval_manifest_sha256": compute_eval_manifest_sha256(eval_manifest),
         "timestamp_utc": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
         "profile": profile,
         "hardware": hardware,
@@ -144,6 +177,13 @@ def verify_receipt(path: Path) -> Tuple[bool, List[str]]:
             errors.append(f"SHA-256 mismatch: stored={data.get('receipt_sha256')[:12]} computed={expected[:12]}")
         if data.get("dataset_version") == DATASET_VERSION and data.get("dataset_sha256") != dataset_sha256():
             errors.append("dataset_sha256 does not match frozen datasets/v1.0/")
+        if "eval_manifest_sha256" in data:
+            computed_manifest = compute_eval_manifest(data.get("tracks") or {})
+            computed_msha = compute_eval_manifest_sha256(computed_manifest)
+            if data.get("eval_manifest_sha256") != computed_msha:
+                errors.append(
+                    f"eval_manifest_sha256 mismatch: stored={str(data.get('eval_manifest_sha256'))[:12]} computed={computed_msha[:12]}"
+                )
 
     return (len(errors) == 0), errors
 

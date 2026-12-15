@@ -208,7 +208,7 @@ def _cmd_eval(args: argparse.Namespace) -> int:
             print(f"[truetok] Suite 6: Everyday Writing & Knowledge (IFEval + MMLU-Pro Non-STEM, tier={args.tier})...", flush=True)
             tracks["everyday"] = run_suite_everyday(
                 client, tier=args.tier, ifeval_limit=args.ifeval_limit, mmlu_limit=args.mmlu_limit,
-                max_tokens=min(args.max_tokens, 1536), temperature=args.temperature, top_p=args.top_p, seed=args.seed,
+                max_tokens=min(args.max_tokens, 2048), temperature=args.temperature, top_p=args.top_p, seed=args.seed,
             )
         if "multithread" in want:
             concs = _parse_int_list(args.concurrencies)
@@ -378,7 +378,7 @@ def build_parser() -> argparse.ArgumentParser:
     e.add_argument("--no-warm-turn", action="store_true")
     e.add_argument("--concurrencies", default="1,4,8", help="Multi-thread concurrency levels")
     e.add_argument("--max-turns", type=int, default=8)
-    e.add_argument("--max-tokens", type=int, default=2048)
+    e.add_argument("--max-tokens", type=int, default=3072)
     e.add_argument("--temperature", type=float, default=0.0)
     e.add_argument("--top-p", type=float, default=1.0)
     e.add_argument("--seed", type=int, default=42)

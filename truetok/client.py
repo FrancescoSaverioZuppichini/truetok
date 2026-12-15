@@ -318,8 +318,13 @@ class OpenAIClient:
         if not res.usage_reported:
             res.completion_tokens = res.chunk_count
         if t_first_tok is not None and eff_toks > 1:
-            gen_s = max(1e-6, t_end - t_first_tok)
-            res.decode_tps = (eff_toks - 1) / gen_s
+            gen_s = t_end - t_first_tok
+            # Guard against buffered SSE flushes (e.g. tool_calls emitted in 1-2 chunks in <20ms)
+            # where (eff_toks - 1) / gen_s would exceed physical HBM bandwidth.
+            if res.chunk_count >= 3 and gen_s >= 0.02:
+                res.decode_tps = (eff_toks - 1) / gen_s
+            elif res.total_ms > 0:
+                res.decode_tps = eff_toks / (res.total_ms / 1000.0)
         elif eff_toks == 1 and res.total_ms > 0:
             res.decode_tps = 1000.0 / res.total_ms
 
