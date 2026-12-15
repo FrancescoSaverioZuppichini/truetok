@@ -55,6 +55,7 @@ const brandTints: Record<string, string> = {
   perence: "#D0A678", // sandstone
   quasar: "#9E8ED4", // amethyst
   "litert-lm": "#84B898", // eucalyptus
+  seppia: "#C7A27C", // sepia ochre
   "claude haiku 5.5": "#8A8377", // muted neutral reference
 };
 
@@ -76,6 +77,7 @@ const localLogos: Record<string, string> = {
   perence: "/assets/logos/perence.png",
   quasar: "/assets/logos/quasar.png",
   "litert-lm": "/assets/logos/litert-lm.png",
+  seppia: "/assets/logos/seppia.png",
   "qwen4 bf16": "/assets/logos/qwen4-bf16.png",
   "claude haiku 5.5": "/assets/logos/claude-haiku-5.5.png",
 };
