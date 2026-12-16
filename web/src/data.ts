@@ -169,6 +169,13 @@ export function loadReceipts(): ReceiptRow[] {
       engine.trim().toLowerCase() === "ollama" && rawModel.toLowerCase() === "qwen4:35b-a3b"
         ? "Q4_K_M (Ollama)"
         : rawQuant;
+    const quantTrack: ReceiptRow["quantTrack"] = /\bbf16\b/i.test(quant)
+      ? "BF16"
+      : /(nvfp4|fp4|mxfp4|mxfp6)/i.test(quant)
+        ? "NVFP4 / FP4"
+        : /(gguf|iq4|q4_k|q4_0|q5_k|q6_k|q8_0)/i.test(quant)
+          ? "GGUF 4-bit"
+          : "Custom 4-bit";
     const defaults = engineDefaults[engine.trim().toLowerCase()];
     const isQwen4 = /\bQwen4-35B-A3B\b/i.test(model);
     // Keep presentation defaults separate from the sealed receipt.
@@ -193,10 +200,14 @@ export function loadReceipts(): ReceiptRow[] {
       launchCmd: launchRaw,
       drafter: String(g(rec, "engine", "drafter") ?? "none"),
       gpu: String(g(rec, "hardware", "gpu_name") ?? "unknown"),
+      cpu: String(g(rec, "hardware", "cpu") ?? ""),
+      ramTotalMib: num(g(rec, "hardware", "ram_total_mib")) ?? 0,
+      driverVersion: String(g(rec, "hardware", "driver") ?? ""),
       vramTotalMib: num(g(rec, "hardware", "vram_total_mib")) ?? 0,
       powerLimitW: num(g(rec, "hardware", "power_limit_w")) ?? 0,
       model,
       quant,
+      quantTrack,
       kvDtype: String(g(rec, "model", "kv_dtype") ?? "unknown"),
       profile: String(rec.profile ?? "default"),
       tier,
@@ -244,6 +255,7 @@ export function loadReceipts(): ReceiptRow[] {
       emptyAnswerCount,
       receiptSha256: sha,
       datasetSha256: String(rec.dataset_sha256 ?? ""),
+      evalManifestSha256: String(rec.eval_manifest_sha256 ?? ""),
       raw: rec,
     });
   }

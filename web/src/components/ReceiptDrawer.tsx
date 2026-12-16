@@ -153,10 +153,19 @@ function Verifier({ row }: { row: ReceiptRow }) {
 function Details({ row }: { row: ReceiptRow }) {
   const percent = (n: number | null) => formatMetric("qualityPct", n);
   const telemetry = row.raw.telemetry as Record<string, number> | undefined;
+  const rigSummary = [
+    row.cpu ? row.cpu.replace(/\(R\)|\(TM\)|Processor|CPU/gi, "").replace(/\s+/g, " ").trim() : "",
+    row.ramTotalMib > 0 ? `${Math.round(row.ramTotalMib / 1024)} GiB RAM` : "",
+    row.powerLimitW > 0 ? `${Math.round(row.powerLimitW)} W cap` : "",
+    row.driverVersion ? `Driver ${row.driverVersion}` : "",
+  ]
+    .filter(Boolean)
+    .join(" · ");
   const settings = [
     ["Model", row.model],
     ["Quant · KV", row.quant + " · " + row.kvDtype],
     ["Drafter", row.drafter],
+    ["Host rig", rigSummary || row.gpu],
     ["Recorded", row.timestampUtc],
   ];
   const quality = [
@@ -250,6 +259,12 @@ function Details({ row }: { row: ReceiptRow }) {
       {row.launchCmd ? <Command value={row.launchCmd} /> : <p>Not recorded in this receipt.</p>}
       <h3>Dataset SHA-256</h3>
       <code>{row.datasetSha256 || "Not recorded"}</code>
+      {row.evalManifestSha256 && (
+        <>
+          <h3>Eval Manifest SHA-256</h3>
+          <code>{row.evalManifestSha256}</code>
+        </>
+      )}
       <h3>Verify with the CLI</h3>
       <Command value={"truetok verify " + file} />
     </>

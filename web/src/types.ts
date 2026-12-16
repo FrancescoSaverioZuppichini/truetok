@@ -10,10 +10,14 @@ export interface ReceiptRow {
   launchCmd: string;
   drafter: string;
   gpu: string;
+  cpu: string;
+  ramTotalMib: number;
+  driverVersion: string;
   vramTotalMib: number;
   powerLimitW: number;
   model: string;
   quant: string;
+  quantTrack: "NVFP4 / FP4" | "GGUF 4-bit" | "Custom 4-bit" | "BF16";
   kvDtype: string;
   profile: string;
   tier: "core" | "full";
@@ -57,5 +61,6 @@ export interface ReceiptRow {
   emptyAnswerCount: number;
   receiptSha256: string;
   datasetSha256: string;
+  evalManifestSha256: string;
   raw: Record<string, unknown>;
 }

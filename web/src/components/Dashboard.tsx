@@ -47,6 +47,21 @@ function buildBoardTweet(
   return xIntentUrl(text, url);
 }
 
+function shortCpuLabel(cpu: string) {
+  return cpu
+    .replace(/\(R\)|\(TM\)|Processor|CPU|@.*$/gi, "")
+    .replace(/\b\d+-Core\b/gi, "")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+const QUANT_TRACKS: Array<"all" | ReceiptRow["quantTrack"]> = [
+  "all",
+  "NVFP4 / FP4",
+  "GGUF 4-bit",
+  "Custom 4-bit",
+];
+
 function Header({
   rows,
   allRows,
@@ -77,6 +92,21 @@ function Header({
   const uniqueQuants = [...new Set(scopeSource.map((r) => r.quant))];
   const quantLabel =
     uniqueQuants.length > 3 ? `4-bit native (${uniqueQuants.length} formats)` : uniqueQuants.join(" / ");
+  const rigKeys = [
+    ...new Set(
+      scopeSource
+        .filter((r) => r.powerLimitW > 0 && r.driverVersion)
+        .map((r) => `${r.cpu}|${Math.round(r.powerLimitW)}|${r.driverVersion}`),
+    ),
+  ];
+  const isLockedRig = scopeSource.length > 0 && rigKeys.length === 1;
+  const lockedSample = isLockedRig ? scopeSource[0] : null;
+  const lockedLabel = lockedSample
+    ? `${Math.round(lockedSample.powerLimitW)}W · Driver ${lockedSample.driverVersion.split(".").slice(0, 2).join(".")}`
+    : "";
+  const lockedTitle = lockedSample
+    ? `Single locked host for all ${scopeSource.length} runs: ${shortCpuLabel(lockedSample.cpu)} · ${Math.round(lockedSample.ramTotalMib / 1024)} GiB RAM · ${Math.round(lockedSample.powerLimitW)}W power cap · NVIDIA driver ${lockedSample.driverVersion}`
+    : "";
   const shareUrl = buildBoardTweet(gpu, scopeSource, tier, bf16Ref);
   return (
     <header>
@@ -163,10 +193,17 @@ function Header({
                 <small>Model</small>
                 <b>{uniqueModels.join(" / ")}</b>
               </span>
-              <span className="field" title={uniqueQuants.join(" · ")}>
-                <small>Quant</small>
-                <b>{quantLabel}</b>
-              </span>
+              {isLockedRig ? (
+                <span className="field" title={lockedTitle}>
+                  <small>Locked single host</small>
+                  <b>{lockedLabel}</b>
+                </span>
+              ) : (
+                <span className="field" title={uniqueQuants.join(" · ")}>
+                  <small>Quant</small>
+                  <b>{quantLabel}</b>
+                </span>
+              )}
             </>
           )}
           {hasFull && hasCore ? (
@@ -233,6 +270,7 @@ export function Dashboard(props: Props) {
   const [dataset, setDataset] = useState(datasets[0] ?? "");
   const activeDataset = datasets.includes(dataset) ? dataset : (datasets[0] ?? "");
   const [query, setQuery] = useState("");
+  const [quantTrack, setQuantTrack] = useState<"all" | ReceiptRow["quantTrack"]>("all");
   const [only, setOnly] = useState(false);
   const [hover, highlight] = useState<ReceiptRow | null>(null);
   const [selection, setSelection] = useState<ReceiptRow | null>(null);
@@ -264,10 +302,16 @@ export function Dashboard(props: Props) {
     window.history.replaceState(null, "", url.toString());
   }, [gpu, tier, hasFull, hasCore]);
   const scoped = useMemo(() => runs.filter((r) => r.gpu === gpu), [runs, gpu]);
+  const availableQuantTracks = useMemo(() => {
+    const present = new Set(scoped.map((r) => r.quantTrack));
+    return QUANT_TRACKS.filter((t) => t === "all" || present.has(t));
+  }, [scoped]);
+  const activeQuantTrack = availableQuantTracks.includes(quantTrack) ? quantTrack : "all";
   const filtered = useMemo(
     () =>
       scoped.filter(
         (r) =>
+          (activeQuantTrack === "all" || r.quantTrack === activeQuantTrack) &&
           (!only || r.conforming) &&
           [
             r.engine,
@@ -275,6 +319,7 @@ export function Dashboard(props: Props) {
             r.gpu,
             r.model,
             r.quant,
+            r.quantTrack,
             r.kvDtype,
             r.drafter,
             r.profile,
@@ -285,7 +330,7 @@ export function Dashboard(props: Props) {
             .toLowerCase()
             .includes(query.trim().toLowerCase()),
       ),
-    [scoped, only, query],
+    [scoped, activeQuantTrack, only, query],
   );
   const selected = null;
   const select = (row: ReceiptRow) => inspect(row);
@@ -294,16 +339,32 @@ export function Dashboard(props: Props) {
   function chooseGpu(name: string) {
     if (name === gpu) return;
     setGpu(name);
+    setQuantTrack("all");
     setPins([]);
     setSelection(null);
     highlight(null);
   }
   function reset() {
     setQuery("");
+    setQuantTrack("all");
     setOnly(false);
   }
   const filters = (
     <div className="filters">
+      {availableQuantTracks.length > 2 && (
+        <div className="tierSwitch quantSwitch" role="group" aria-label="Filter by quantization format">
+          {availableQuantTracks.map((t) => (
+            <button
+              key={t}
+              type="button"
+              aria-pressed={activeQuantTrack === t}
+              onClick={() => setQuantTrack(t)}
+            >
+              {t === "all" ? "All quants" : t}
+            </button>
+          ))}
+        </div>
+      )}
       <label className="search">
         <Icon name="search" size={16} />
         <input
