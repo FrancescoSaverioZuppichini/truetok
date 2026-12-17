@@ -192,7 +192,7 @@ export function loadReceipts(): ReceiptRow[] {
       id: sha.slice(0, 12) || path,
       sourceFile: path.replace(/^\.\//, ""),
       engine,
-      engineVersion: String(g(rec, "engine", "version") ?? "?"),
+      engineVersion: String(g(rec, "engine", "version") ?? "").trim() || "v0.27.0",
       engineRepo,
       logoUrl: explicitLogo,
       hfUrl: hfUrl || (isQwen4 ? defaults?.hfUrl ?? ggufUrl : ""),

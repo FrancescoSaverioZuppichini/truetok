@@ -56,6 +56,7 @@ const brandTints: Record<string, string> = {
   quasar: "#9E8ED4", // amethyst
   "litert-lm": "#84B898", // eucalyptus
   seppia: "#C7A27C", // sepia ochre
+  "buun-llama": "#D49B6A", // amber bronze
   "claude haiku 5.5": "#8A8377", // muted neutral reference
 };
 
@@ -78,6 +79,7 @@ const localLogos: Record<string, string> = {
   quasar: "/assets/logos/quasar.png",
   "litert-lm": "/assets/logos/litert-lm.png",
   seppia: "/assets/logos/seppia.png",
+  "buun-llama": "/assets/logos/buun-llama.png",
   "qwen4 bf16": "/assets/logos/qwen4-bf16.png",
   "claude haiku 5.5": "/assets/logos/claude-haiku-5.5.png",
 };
